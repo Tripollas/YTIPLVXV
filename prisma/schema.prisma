@@ -1,14 +1,12 @@
 // Fun Fun endb — Prisma schema
-// Funciona con SQLite en desarrollo local y Postgres en Vercel.
-// En Vercel: cambia el provider a "postgresql" y la DATABASE_URL a la de Vercel Postgres.
+// Configurado para Vercel Postgres (Neon) en producción.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  // Para producción en Vercel Postgres: cambia a "postgresql"
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
