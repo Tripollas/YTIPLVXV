@@ -139,3 +139,4 @@ Cámbiala en `.env` (`ADMIN_PASSWORD`) o en las variables de entorno de Vercel.
 | `POST` | `/api/admin/login` | Inicia sesión de admin |
 | `POST` | `/api/admin/logout` | Cierra sesión de admin |
 | `GET` | `/api/admin/me` | Estado de la sesión admin |
+
