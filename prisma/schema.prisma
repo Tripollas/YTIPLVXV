@@ -1,0 +1,60 @@
+// Fun Fun endb — Prisma schema
+// Funciona con SQLite en desarrollo local y Postgres en Vercel.
+// En Vercel: cambia el provider a "postgresql" y la DATABASE_URL a la de Vercel Postgres.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  // Para producción en Vercel Postgres: cambia a "postgresql"
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Post {
+  id        String    @id @default(cuid())
+  author    String
+  authorId  String
+  isAdmin   Boolean   @default(false)
+  content   String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  likes     Int       @default(0)
+  dislikes  Int       @default(0)
+
+  comments  Comment[]
+  votes     Vote[]
+
+  @@index([createdAt])
+  @@index([isAdmin])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  author    String
+  authorId  String
+  isAdmin   Boolean  @default(false)
+  content   String
+  createdAt DateTime @default(now())
+
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([createdAt])
+}
+
+model Vote {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  type      String   // "like" | "dislike"
+  createdAt DateTime @default(now())
+
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+  @@index([postId])
+}
