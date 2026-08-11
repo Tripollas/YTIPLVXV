@@ -4,6 +4,7 @@ import { ensureAnonIdentity } from '@/lib/identity'
 import { isAdmin } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
 
 /**
  * GET /api/posts
@@ -21,10 +22,14 @@ export async function GET() {
     })
 
     return NextResponse.json({ posts })
-  } catch (err) {
+  } catch (err: any) {
     console.error('GET /api/posts error:', err)
     return NextResponse.json(
-      { error: 'No se pudieron cargar las publicaciones' },
+      {
+        error: 'No se pudieron cargar las publicaciones',
+        debug: err?.message || String(err),
+        code: err?.code || 'UNKNOWN',
+      },
       { status: 500 },
     )
   }
@@ -60,8 +65,15 @@ export async function POST(req: NextRequest) {
     })
 
     return NextResponse.json({ post }, { status: 201 })
-  } catch (err) {
+  } catch (err: any) {
     console.error('POST /api/posts error:', err)
-    return NextResponse.json({ error: 'No se pudo crear la publicación' }, { status: 500 })
+    return NextResponse.json(
+      {
+        error: 'No se pudo crear la publicación',
+        debug: err?.message || String(err),
+        code: err?.code || 'UNKNOWN',
+      },
+      { status: 500 },
+    )
   }
 }
