@@ -346,6 +346,33 @@ export default function Home() {
     setSearch('')
   }
 
+  async function handleShare(postId: string) {
+    const url = `${window.location.origin}/post/${postId}`
+    try {
+      if (navigator.share) {
+        // API de compartir nativa (móvil)
+        await navigator.share({
+          title: 'Fun Fun endb',
+          text: 'Mira esta publicación en Fun Fun endb',
+          url,
+        })
+      } else {
+        // Fallback: copiar al portapapeles
+        await navigator.clipboard.writeText(url)
+        showToast('✅ Link copiado al portapapeles')
+      }
+    } catch {
+      // Si el usuario cancela el diálogo de compartir, no mostramos error
+      // pero sí mostramos el link copiado como fallback
+      try {
+        await navigator.clipboard.writeText(url)
+        showToast('✅ Link copiado al portapapeles')
+      } catch {
+        showToast('No se pudo copiar el link')
+      }
+    }
+  }
+
   /* ---------- Render ---------- */
   return (
     <AvailabilityGate>
@@ -596,6 +623,7 @@ export default function Home() {
                     onAddComment={(name, text) => handleAddComment(post.id, name, text)}
                     onDeletePost={() => handleDeletePost(post.id)}
                     onDeleteComment={(cid) => handleDeleteComment(post.id, cid)}
+                    onShare={() => handleShare(post.id)}
                   />
                 ))}
               </div>
@@ -621,6 +649,7 @@ function PostCard({
   onAddComment,
   onDeletePost,
   onDeleteComment,
+  onShare,
 }: {
   post: Post
   isAdmin: boolean
@@ -630,6 +659,7 @@ function PostCard({
   onAddComment: (name: string, text: string) => void
   onDeletePost: () => void
   onDeleteComment: (commentId: string) => void
+  onShare: () => void
 }) {
   const [commentName, setCommentName] = useState('')
   const [commentText, setCommentText] = useState('')
@@ -685,6 +715,15 @@ function PostCard({
           aria-expanded={commentsOpen}
         >
           💬 {post.comments.length} comentario{post.comments.length === 1 ? '' : 's'}
+        </button>
+        <button
+          type="button"
+          className="fun-share-btn"
+          onClick={() => onShare()}
+          aria-label="Compartir publicación"
+          title="Copiar link directo a este post"
+        >
+          📨 Compartir
         </button>
         {isAdmin && (
           <button

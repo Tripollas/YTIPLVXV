@@ -491,6 +491,28 @@
 
 .fun-comment-toggle:hover { background: var(--fun-yellow); }
 
+.fun-share-btn {
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: 12px;
+  background: transparent;
+  border: 2px solid var(--fun-black);
+  color: var(--fun-black);
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  transition: all 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fun-share-btn:hover {
+  background: var(--fun-black);
+  color: var(--fun-yellow);
+  transform: translateY(-1px);
+}
+
 .fun-post__delete {
   font-family: var(--fun-font-head);
   font-weight: 700;
