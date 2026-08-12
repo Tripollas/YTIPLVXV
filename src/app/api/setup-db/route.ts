@@ -1,0 +1,154 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { db } from '@/lib/db'
+
+export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
+
+/**
+ * POST /api/setup-db
+ * Crea las tablas en la base de datos Neon directamente desde Vercel.
+ * Esto evita tener que correr comandos locales.
+ *
+ * Body: { confirm: "yes" } para confirmar la creación.
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => ({}))
+    if (body?.confirm !== 'yes') {
+      return NextResponse.json(
+        {
+          error: 'Confirmación requerida',
+          message: 'Envía { "confirm": "yes" } en el body para crear las tablas.',
+        },
+        { status: 400 },
+      )
+    }
+
+    const result: any = {
+      timestamp: new Date().toISOString(),
+      steps: [],
+    }
+
+    // Paso 1: Crear tabla Post
+    try {
+      await db.$executeRaw`
+        CREATE TABLE IF NOT EXISTS "Post" (
+          id TEXT PRIMARY KEY,
+          author TEXT NOT NULL,
+          "authorId" TEXT NOT NULL,
+          "isAdmin" BOOLEAN NOT NULL DEFAULT FALSE,
+          content TEXT NOT NULL,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          likes INTEGER NOT NULL DEFAULT 0,
+          dislikes INTEGER NOT NULL DEFAULT 0
+        )
+      `
+      result.steps.push({ step: 'createPostTable', status: 'OK' })
+    } catch (e: any) {
+      result.steps.push({ step: 'createPostTable', status: 'FAILED', error: e?.message })
+    }
+
+    // Paso 2: Crear tabla Comment
+    try {
+      await db.$executeRaw`
+        CREATE TABLE IF NOT EXISTS "Comment" (
+          id TEXT PRIMARY KEY,
+          "postId" TEXT NOT NULL,
+          author TEXT NOT NULL,
+          "authorId" TEXT NOT NULL,
+          "isAdmin" BOOLEAN NOT NULL DEFAULT FALSE,
+          content TEXT NOT NULL,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "Comment_postId_fkey"
+            FOREIGN KEY ("postId") REFERENCES "Post"(id) ON DELETE CASCADE
+        )
+      `
+      result.steps.push({ step: 'createCommentTable', status: 'OK' })
+    } catch (e: any) {
+      result.steps.push({ step: 'createCommentTable', status: 'FAILED', error: e?.message })
+    }
+
+    // Paso 3: Crear tabla Vote
+    try {
+      await db.$executeRaw`
+        CREATE TABLE IF NOT EXISTS "Vote" (
+          id TEXT PRIMARY KEY,
+          "postId" TEXT NOT NULL,
+          "userId" TEXT NOT NULL,
+          type TEXT NOT NULL,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "Vote_postId_fkey"
+            FOREIGN KEY ("postId") REFERENCES "Post"(id) ON DELETE CASCADE,
+          CONSTRAINT "Vote_postId_userId_key"
+            UNIQUE ("postId", "userId")
+        )
+      `
+      result.steps.push({ step: 'createVoteTable', status: 'OK' })
+    } catch (e: any) {
+      result.steps.push({ step: 'createVoteTable', status: 'FAILED', error: e?.message })
+    }
+
+    // Paso 4: Crear índices
+    try {
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_createdAt_idx" ON "Post"("createdAt")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_isAdmin_idx" ON "Post"("isAdmin")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Comment_postId_idx" ON "Comment"("postId")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Comment_createdAt_idx" ON "Comment"("createdAt")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Vote_postId_idx" ON "Vote"("postId")`
+      result.steps.push({ step: 'createIndexes', status: 'OK' })
+    } catch (e: any) {
+      result.steps.push({ step: 'createIndexes', status: 'FAILED', error: e?.message })
+    }
+
+    // Paso 5: Verificar tablas creadas
+    try {
+      const tables = await db.$queryRaw`
+        SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public'
+        ORDER BY table_name
+      `
+      result.tables = tables
+      result.tableCount = Array.isArray(tables) ? tables.length : 0
+    } catch (e: any) {
+      result.tablesError = e?.message
+    }
+
+    return NextResponse.json(result, { status: 200 })
+  } catch (err: any) {
+    console.error('POST /api/setup-db error:', err)
+    return NextResponse.json(
+      {
+        error: 'Error al crear las tablas',
+        debug: err?.message || String(err),
+        code: err?.code || 'UNKNOWN',
+      },
+      { status: 500 },
+    )
+  }
+}
+
+/**
+ * GET /api/setup-db
+ * Muestra información sobre el estado de las tablas.
+ */
+export async function GET() {
+  try {
+    const tables = await db.$queryRaw`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public'
+      ORDER BY table_name
+    `
+    return NextResponse.json({
+      tables,
+      tableCount: Array.isArray(tables) ? tables.length : 0,
+      instructions:
+        'Para crear las tablas, haz un POST a esta URL con body: {"confirm":"yes"}',
+    })
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || String(err), code: err?.code },
+      { status: 500 },
+    )
+  }
+}
