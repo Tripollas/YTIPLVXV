@@ -8,7 +8,6 @@ import { sanitizeText } from './security'
  * Para agregar una palabra nueva, simplemente agrégala al array.
  */
 export const BLOCKED_WORDS: string[] = [
-  'camacho',
   'adiz',
   'claudia',
   'samantha'
