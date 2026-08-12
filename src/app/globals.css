@@ -612,6 +612,183 @@
   background: var(--fun-cream);
 }
 
+/* ====================================================
+   BANNER DE ANUNCIO DEL ADMIN
+   ==================================================== */
+.fun-announcement {
+  background: var(--fun-black);
+  color: var(--fun-yellow);
+  padding: 18px 20px;
+  border-bottom: var(--fun-border);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  position: relative;
+  animation: fun-announcement-in 0.4s ease;
+}
+
+@keyframes fun-announcement-in {
+  from { transform: translateY(-100%); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+
+.fun-announcement__icon {
+  font-size: 32px;
+  flex-shrink: 0;
+  animation: fun-bell 2s ease-in-out infinite;
+}
+
+@keyframes fun-bell {
+  0%, 100% { transform: rotate(0); }
+  10%      { transform: rotate(-12deg); }
+  20%      { transform: rotate(12deg); }
+  30%      { transform: rotate(-8deg); }
+  40%      { transform: rotate(8deg); }
+  50%      { transform: rotate(0); }
+}
+
+.fun-announcement__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.fun-announcement__label {
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  opacity: 0.8;
+  margin-bottom: 4px;
+}
+
+.fun-announcement__text {
+  margin: 0;
+  font-size: clamp(15px, 2.8vw, 20px);
+  font-weight: 700;
+  line-height: 1.3;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.fun-announcement__close {
+  background: transparent;
+  border: 2px solid var(--fun-yellow);
+  color: var(--fun-yellow);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.fun-announcement__close:hover {
+  background: var(--fun-yellow);
+  color: var(--fun-black);
+}
+
+/* ====================================================
+   SISTEMA DE FILTROS
+   ==================================================== */
+.fun-filters {
+  background: var(--fun-cream);
+  border: var(--fun-border);
+  border-radius: var(--fun-radius);
+  padding: 14px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fun-filters__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fun-filters__label {
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+  min-width: 70px;
+}
+
+.fun-select {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 12px;
+  border: 2px solid var(--fun-black);
+  background: var(--fun-white);
+  color: var(--fun-black);
+  border-radius: var(--fun-radius-sm);
+  cursor: pointer;
+  flex: 1;
+  min-width: 160px;
+  outline: none;
+  transition: transform 0.08s ease;
+}
+
+.fun-select:focus { transform: translate(-1px, -1px); }
+
+.fun-filters__search {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.fun-filters__search-input {
+  flex: 1;
+  min-width: 160px;
+  font-size: 14px;
+  padding: 8px 12px;
+}
+
+.fun-search-active {
+  background: var(--fun-black);
+  color: var(--fun-yellow);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 14px;
+  text-align: center;
+}
+
+.fun-search-active strong { color: var(--fun-white); }
+
+/* ====================================================
+   SECCIONES INTERNAS DEL PANEL ADMIN
+   ==================================================== */
+.fun-admin-panel__section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 234, 0, 0.3);
+}
+
+.fun-admin-panel__label {
+  display: block;
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+  opacity: 0.9;
+}
+
 /* Loading */
 .fun-loading {
   text-align: center;

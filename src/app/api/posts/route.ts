@@ -2,26 +2,83 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { ensureAnonIdentity } from '@/lib/identity'
 import { isAdmin } from '@/lib/auth'
+import { sanitizeText, sanitizeName, checkRateLimit } from '@/lib/security'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+type SortOption = 'newest' | 'oldest' | 'most_liked' | 'least_liked' | 'most_commented'
+type FilterOption = 'all' | 'admin' | 'users'
+
+const VALID_SORTS: SortOption[] = ['newest', 'oldest', 'most_liked', 'least_liked', 'most_commented']
+const VALID_FILTERS: FilterOption[] = ['all', 'admin', 'users']
+
+function parseSort(input: string | null): SortOption {
+  const v = (input || 'newest') as SortOption
+  return VALID_SORTS.includes(v) ? v : 'newest'
+}
+
+function parseFilter(input: string | null): FilterOption {
+  const v = (input || 'all') as FilterOption
+  return VALID_FILTERS.includes(v) ? v : 'all'
+}
+
+function buildOrderBy(sort: SortOption) {
+  // El admin SIEMPRE va primero, luego aplicamos el sort elegido
+  const orderBy: any[] = [{ isAdmin: 'desc' }]
+  switch (sort) {
+    case 'newest':
+      orderBy.push({ createdAt: 'desc' })
+      break
+    case 'oldest':
+      orderBy.push({ createdAt: 'asc' })
+      break
+    case 'most_liked':
+      orderBy.push({ likes: 'desc' })
+      break
+    case 'least_liked':
+      orderBy.push({ likes: 'asc' })
+      break
+    case 'most_commented':
+      orderBy.push({ comments: { _count: 'desc' } })
+      break
+  }
+  return orderBy
+}
+
+function buildWhere(filter: FilterOption) {
+  if (filter === 'admin') return { isAdmin: true }
+  if (filter === 'users') return { isAdmin: false }
+  return {}
+}
+
 /**
- * GET /api/posts
- * Devuelve todas las publicaciones, ordenadas con admin primero y luego por fecha.
+ * GET /api/posts?sort=newest|oldest|most_liked|least_liked|most_commented&filter=all|admin|users&search=texto
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const url = new URL(req.url)
+    const sort = parseSort(url.searchParams.get('sort'))
+    const filter = parseFilter(url.searchParams.get('filter'))
+    const search = sanitizeText(url.searchParams.get('search'), 100)
+
+    const where: any = buildWhere(filter)
+    if (search) {
+      where.content = { contains: search, mode: 'insensitive' }
+    }
+
     const posts = await db.post.findMany({
-      orderBy: [{ isAdmin: 'desc' }, { createdAt: 'desc' }],
+      where,
+      orderBy: buildOrderBy(sort),
       include: {
         comments: {
           orderBy: [{ isAdmin: 'desc' }, { createdAt: 'asc' }],
         },
+        _count: { select: { comments: true } },
       },
     })
 
-    return NextResponse.json({ posts })
+    return NextResponse.json({ posts, count: posts.length })
   } catch (err: any) {
     console.error('GET /api/posts error:', err)
     return NextResponse.json(
@@ -42,17 +99,23 @@ export async function GET() {
  */
 export async function POST(req: NextRequest) {
   try {
+    // Rate limit: 10 publicaciones por minuto por usuario
+    const rl = await checkRateLimit('create_post', 10, 60_000)
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Demasiadas publicaciones. Espera un minuto.' },
+        { status: 429 },
+      )
+    }
+
     const body = await req.json().catch(() => ({}))
-    const content = (body?.content || '').toString().trim()
+    const content = sanitizeText(body?.content, 280)
     if (!content) {
       return NextResponse.json({ error: 'El contenido no puede estar vacío' }, { status: 400 })
     }
-    if (content.length > 280) {
-      return NextResponse.json({ error: 'Máximo 280 caracteres' }, { status: 400 })
-    }
 
     const admin = await isAdmin()
-    const { userId, displayName } = await ensureAnonIdentity(body?.name)
+    const { userId, displayName } = await ensureAnonIdentity(sanitizeName(body?.name))
 
     const post = await db.post.create({
       data: {

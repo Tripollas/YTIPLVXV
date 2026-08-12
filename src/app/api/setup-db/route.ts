@@ -89,13 +89,31 @@ export async function POST(req: NextRequest) {
       result.steps.push({ step: 'createVoteTable', status: 'FAILED', error: e?.message })
     }
 
+    // Paso 3b: Crear tabla Announcement
+    try {
+      await db.$executeRaw`
+        CREATE TABLE IF NOT EXISTS "Announcement" (
+          id TEXT PRIMARY KEY,
+          content TEXT NOT NULL,
+          active BOOLEAN NOT NULL DEFAULT TRUE,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      `
+      result.steps.push({ step: 'createAnnouncementTable', status: 'OK' })
+    } catch (e: any) {
+      result.steps.push({ step: 'createAnnouncementTable', status: 'FAILED', error: e?.message })
+    }
+
     // Paso 4: Crear índices
     try {
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_createdAt_idx" ON "Post"("createdAt")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_isAdmin_idx" ON "Post"("isAdmin")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_likes_idx" ON "Post"("likes")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Comment_postId_idx" ON "Comment"("postId")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Comment_createdAt_idx" ON "Comment"("createdAt")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Vote_postId_idx" ON "Vote"("postId")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Announcement_active_idx" ON "Announcement"("active")`
       result.steps.push({ step: 'createIndexes', status: 'OK' })
     } catch (e: any) {
       result.steps.push({ step: 'createIndexes', status: 'FAILED', error: e?.message })

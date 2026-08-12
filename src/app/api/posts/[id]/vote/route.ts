@@ -2,20 +2,29 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { ensureAnonIdentity } from '@/lib/identity'
 import { isAdmin } from '@/lib/auth'
+import { sanitizeName, checkRateLimit } from '@/lib/security'
 
 export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
 
 /**
  * POST /api/posts/[id]/vote
  * Body: { type: "like" | "dislike", name?: string }
- * - Toggle: si ya existe el voto del mismo tipo, lo quita.
- * - Cambio: si existe voto del otro tipo, lo reemplaza.
  */
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    // Rate limit: 60 votos por minuto (1 por segundo)
+    const rl = await checkRateLimit('vote', 60, 60_000)
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Demasiados votos. Espera un minuto.' },
+        { status: 429 },
+      )
+    }
+
     const { id } = await params
     const body = await req.json().catch(() => ({}))
     const type = body?.type === 'like' ? 'like' : body?.type === 'dislike' ? 'dislike' : null
@@ -30,7 +39,7 @@ export async function POST(
     }
 
     const admin = await isAdmin()
-    const { userId } = await ensureAnonIdentity(body?.name)
+    const { userId } = await ensureAnonIdentity(sanitizeName(body?.name))
     const voterId = admin ? 'admin' : userId
 
     const existing = await db.vote.findUnique({
@@ -40,39 +49,23 @@ export async function POST(
     let newVote: 'like' | 'dislike' | null = type
 
     if (existing && existing.type === type) {
-      // Quitar voto
       await db.vote.delete({ where: { id: existing.id } })
       newVote = null
     } else if (existing && existing.type !== type) {
-      // Reemplazar voto existente
-      await db.vote.update({
-        where: { id: existing.id },
-        data: { type },
-      })
+      await db.vote.update({ where: { id: existing.id }, data: { type } })
     } else {
-      // Crear nuevo voto
-      await db.vote.create({
-        data: { postId: id, userId: voterId, type },
-      })
+      await db.vote.create({ data: { postId: id, userId: voterId, type } })
     }
 
-    // Recalcular contadores desde la base de datos para evitar desincronía
     const [likes, dislikes] = await Promise.all([
       db.vote.count({ where: { postId: id, type: 'like' } }),
       db.vote.count({ where: { postId: id, type: 'dislike' } }),
     ])
 
-    await db.post.update({
-      where: { id },
-      data: { likes, dislikes },
-    })
+    await db.post.update({ where: { id }, data: { likes, dislikes } })
 
-    return NextResponse.json({
-      vote: newVote,
-      likes,
-      dislikes,
-    })
-  } catch (err) {
+    return NextResponse.json({ vote: newVote, likes, dislikes })
+  } catch (err: any) {
     console.error('POST /api/posts/[id]/vote error:', err)
     return NextResponse.json({ error: 'No se pudo registrar el voto' }, { status: 500 })
   }

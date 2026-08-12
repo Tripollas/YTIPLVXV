@@ -28,6 +28,7 @@ model Post {
 
   @@index([createdAt])
   @@index([isAdmin])
+  @@index([likes])
 }
 
 model Comment {
@@ -56,4 +57,14 @@ model Vote {
 
   @@unique([postId, userId])
   @@index([postId])
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  content   String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active])
 }

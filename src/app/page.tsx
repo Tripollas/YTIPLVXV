@@ -24,9 +24,18 @@ type Post = {
   likes: number
   dislikes: number
   comments: Comment[]
+  _count?: { comments: number }
 }
 
-type VoteState = 'like' | 'dislike' | null
+type Announcement = {
+  id: string
+  content: string
+  active: boolean
+  createdAt: string
+} | null
+
+type SortOption = 'newest' | 'oldest' | 'most_liked' | 'least_liked' | 'most_commented'
+type FilterOption = 'all' | 'admin' | 'users'
 
 /* ---------- Utilidades ---------- */
 function formatDate(iso: string): string {
@@ -67,6 +76,13 @@ export default function Home() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [announcement, setAnnouncement] = useState<Announcement>(null)
+
+  // Filtros
+  const [sort, setSort] = useState<SortOption>('newest')
+  const [filter, setFilter] = useState<FilterOption>('all')
+  const [search, setSearch] = useState('')
+  const [searchInput, setSearchInput] = useState('')
 
   // Formulario de post
   const [author, setAuthor] = useState('')
@@ -77,12 +93,20 @@ export default function Home() {
   const [adminPwd, setAdminPwd] = useState('')
   const [adminStatus, setAdminStatus] = useState('')
 
+  // Formulario de anuncio (admin)
+  const [announText, setAnnounText] = useState('')
+  const [announSending, setAnnounSending] = useState(false)
+
   // Set de posts con comentarios abiertos
   const [openComments, setOpenComments] = useState<Set<string>>(new Set())
 
   const fetchPosts = useCallback(async () => {
     try {
-      const res = await fetch('/api/posts', { cache: 'no-store' })
+      const params = new URLSearchParams()
+      params.set('sort', sort)
+      params.set('filter', filter)
+      if (search) params.set('search', search)
+      const res = await fetch(`/api/posts?${params.toString()}`, { cache: 'no-store' })
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Error')
       setPosts(data.posts || [])
@@ -92,7 +116,7 @@ export default function Home() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [sort, filter, search])
 
   const fetchAdminStatus = useCallback(async () => {
     try {
@@ -104,10 +128,26 @@ export default function Home() {
     }
   }, [])
 
+  const fetchAnnouncement = useCallback(async () => {
+    try {
+      const res = await fetch('/api/announcement', { cache: 'no-store' })
+      const data = await res.json()
+      setAnnouncement(data.announcement || null)
+    } catch {
+      setAnnouncement(null)
+    }
+  }, [])
+
   useEffect(() => {
     fetchPosts()
     fetchAdminStatus()
-  }, [fetchPosts, fetchAdminStatus])
+    fetchAnnouncement()
+  }, [fetchPosts, fetchAdminStatus, fetchAnnouncement])
+
+  // Re-fetch cuando cambian los filtros
+  useEffect(() => {
+    fetchPosts()
+  }, [fetchPosts])
 
   /* ---------- Acciones ---------- */
   async function handleCreatePost(e: React.FormEvent) {
@@ -125,7 +165,6 @@ export default function Home() {
       if (!res.ok) throw new Error(data?.error || 'Error al publicar')
       setContent('')
       await fetchPosts()
-      // Si era anónimo, el backend le asignó un nombre; lo dejamos vacío en la UI
     } catch (e: any) {
       showToast(e.message || 'No se pudo publicar')
     } finally {
@@ -134,7 +173,6 @@ export default function Home() {
   }
 
   async function handleVote(postId: string, type: 'like' | 'dislike') {
-    // Optimistic: no bloqueamos, pero recargamos el estado real tras la respuesta
     try {
       const res = await fetch(`/api/posts/${postId}/vote`, {
         method: 'POST',
@@ -143,7 +181,6 @@ export default function Home() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Error al votar')
-      // Actualizar el post específico sin recargar todo
       setPosts((prev) =>
         prev
           ? prev.map((p) =>
@@ -199,6 +236,64 @@ export default function Home() {
     }
   }
 
+  async function handleDeleteAllPosts() {
+    if (
+      !confirm(
+        '¿BORRAR TODAS las publicaciones excepto las del admin y la de más likes?\n\nEsta acción NO se puede deshacer.',
+      )
+    ) {
+      return
+    }
+    try {
+      const res = await fetch('/api/posts/delete-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'yes' }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error || 'Error al borrar')
+      showToast(`✅ ${data.message || 'Borrado completo'}`)
+      await fetchPosts()
+    } catch (e: any) {
+      showToast(e.message || 'No se pudo completar el borrado')
+    }
+  }
+
+  async function handleCreateAnnouncement(e: React.FormEvent) {
+    e.preventDefault()
+    const text = announText.trim()
+    if (!text) return
+    setAnnounSending(true)
+    try {
+      const res = await fetch('/api/announcement', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: text }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error || 'Error al crear anuncio')
+      setAnnounText('')
+      await fetchAnnouncement()
+      showToast('✅ Anuncio publicado')
+    } catch (e: any) {
+      showToast(e.message || 'No se pudo crear el anuncio')
+    } finally {
+      setAnnounSending(false)
+    }
+  }
+
+  async function handleDeleteAnnouncement() {
+    if (!confirm('¿Quitar el anuncio actual?')) return
+    try {
+      const res = await fetch('/api/announcement', { method: 'DELETE' })
+      if (!res.ok) throw new Error('Error al borrar')
+      await fetchAnnouncement()
+      showToast('Anuncio eliminado')
+    } catch (e: any) {
+      showToast(e.message || 'No se pudo eliminar')
+    }
+  }
+
   async function handleAdminLogin() {
     if (!adminPwd) return
     try {
@@ -241,150 +336,277 @@ export default function Home() {
     })
   }
 
+  function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setSearch(searchInput.trim())
+  }
+
+  function clearSearch() {
+    setSearchInput('')
+    setSearch('')
+  }
+
   /* ---------- Render ---------- */
   return (
     <AvailabilityGate>
-    <div className="fun-body">
-      {/* HERO / BANNER */}
-      <header className="fun-hero" role="banner">
-        <div className="fun-hero__smiley" aria-hidden="true">
-          <svg viewBox="0 0 120 120" width="100%" height="100%" focusable="false">
-            <circle cx="42" cy="46" r="10" />
-            <circle cx="78" cy="46" r="10" />
-            <path
-              d="M32 70 Q60 100 88 70"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="12"
-              strokeLinecap="round"
-            />
-          </svg>
-        </div>
-        <h1 className="fun-hero__title">
-          Fun Fun <span>endb</span>
-        </h1>
-        <p className="fun-hero__subtitle">
-          Publica, ríete, comenta. Todo el mundo tiene algo que decir.
-        </p>
-        <button
-          id="adminToggle"
-          className="fun-btn fun-btn--ghost"
-          type="button"
-          onClick={() => setAdminOpen((v) => !v)}
-        >
-          {isAdmin ? 'Panel de admin' : 'Soy admin'}
-        </button>
-      </header>
-
-      {/* PANEL DE ADMIN */}
-      {adminOpen && (
-        <section className="fun-admin-panel" aria-labelledby="adminPanelTitle">
-          <h2 id="adminPanelTitle" className="fun-admin-panel__title">
-            Panel del admin
-          </h2>
-          <div className="fun-admin-panel__row">
-            {!isAdmin && (
-              <input
-                type="password"
-                className="fun-input"
-                placeholder="Contraseña de admin"
-                autoComplete="current-password"
-                value={adminPwd}
-                onChange={(e) => setAdminPwd(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleAdminLogin()
-                }}
+      <div className="fun-body">
+        {/* HERO / BANNER */}
+        <header className="fun-hero" role="banner">
+          <div className="fun-hero__smiley" aria-hidden="true">
+            <svg viewBox="0 0 120 120" width="100%" height="100%" focusable="false">
+              <circle cx="42" cy="46" r="10" />
+              <circle cx="78" cy="46" r="10" />
+              <path
+                d="M32 70 Q60 100 88 70"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="12"
+                strokeLinecap="round"
               />
-            )}
-            {!isAdmin ? (
-              <button className="fun-btn fun-btn--black" type="button" onClick={handleAdminLogin}>
-                Entrar
-              </button>
-            ) : (
-              <button className="fun-btn fun-btn--ghost" type="button" onClick={handleAdminLogout}>
-                Cerrar sesión
-              </button>
-            )}
+            </svg>
           </div>
-          {adminStatus && (
-            <p className="fun-admin-panel__status" role="status" aria-live="polite">
-              {adminStatus}
-            </p>
-          )}
-        </section>
-      )}
+          <h1 className="fun-hero__title">
+            Fun Fun <span>endb</span>
+          </h1>
+          <p className="fun-hero__subtitle">
+            Publica, ríete, comenta. Todo el mundo tiene algo que decir.
+          </p>
+          <button
+            className="fun-btn fun-btn--ghost"
+            type="button"
+            onClick={() => setAdminOpen((v) => !v)}
+          >
+            {isAdmin ? 'Panel de admin' : 'Soy admin'}
+          </button>
+        </header>
 
-      {/* Banner de admin activo */}
-      {isAdmin && !adminOpen && (
-        <div className="fun-admin-banner" role="status">
-          🛡️ Sesión admin activa — tus publicaciones y comentarios aparecen primero
-        </div>
-      )}
-
-      <main className="fun-container">
-        <section className="fun-section" aria-labelledby="funacionTitle">
-          <div className="fun-section__header">
-            <h2 id="funacionTitle" className="fun-section__title">
-              Funacion
-            </h2>
-            <span className="fun-section__count">
-              {posts ? `${posts.length} ${posts.length === 1 ? 'publicación' : 'publicaciones'}` : '...'}
-            </span>
-          </div>
-
-          {/* Formulario */}
-          <form className="fun-post-form" aria-label="Crear nueva publicación" onSubmit={handleCreatePost}>
-            <input
-              className="fun-input"
-              type="text"
-              maxLength={40}
-              placeholder="Tu nombre (opcional — si lo dejas vacío, te pondremos uno anónimo)"
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-            />
-            <textarea
-              className="fun-input fun-input--textarea"
-              rows={2}
-              maxLength={280}
-              placeholder="¿Qué quieres contar?"
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              required
-            />
-            <button className="fun-btn fun-btn--black" type="submit" disabled={submitting || !content.trim()}>
-              {submitting ? 'Publicando...' : 'Publicar'}
-            </button>
-          </form>
-
-          {/* Lista de publicaciones */}
-          {loading ? (
-            <div className="fun-loading">Cargando publicaciones</div>
-          ) : posts && posts.length === 0 ? (
-            <p className="fun-empty-state">No hay publicaciones todavía. ¡Sé el primero en Funar!</p>
-          ) : (
-            <div className="fun-post-list" aria-live="polite">
-              {posts?.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  isAdmin={isAdmin}
-                  commentsOpen={openComments.has(post.id)}
-                  onToggleComments={() => toggleComments(post.id)}
-                  onVote={(type) => handleVote(post.id, type)}
-                  onAddComment={(name, text) => handleAddComment(post.id, name, text)}
-                  onDeletePost={() => handleDeletePost(post.id)}
-                  onDeleteComment={(cid) => handleDeleteComment(post.id, cid)}
-                />
-              ))}
+        {/* ANUNCIO DEL ADMIN (banner grande) */}
+        {announcement && (
+          <div className="fun-announcement" role="status">
+            <div className="fun-announcement__icon" aria-hidden="true">📢</div>
+            <div className="fun-announcement__content">
+              <div className="fun-announcement__label">Anuncio del admin</div>
+              <p className="fun-announcement__text">{announcement.content}</p>
             </div>
-          )}
-        </section>
-      </main>
+            {isAdmin && (
+              <button
+                className="fun-announcement__close"
+                type="button"
+                onClick={handleDeleteAnnouncement}
+                aria-label="Quitar anuncio"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        )}
 
-      <footer className="fun-footer">
-        <p>© {new Date().getFullYear()} Fun Fun endb · Hecho con cariño amarillo.</p>
-      </footer>
-    </div>
+        {/* PANEL DE ADMIN */}
+        {adminOpen && (
+          <section className="fun-admin-panel" aria-labelledby="adminPanelTitle">
+            <h2 id="adminPanelTitle" className="fun-admin-panel__title">
+              Panel del admin
+            </h2>
+
+            {!isAdmin ? (
+              <div className="fun-admin-panel__row">
+                <input
+                  type="password"
+                  className="fun-input"
+                  placeholder="Contraseña de admin"
+                  autoComplete="current-password"
+                  value={adminPwd}
+                  onChange={(e) => setAdminPwd(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleAdminLogin()
+                  }}
+                />
+                <button className="fun-btn fun-btn--black" type="button" onClick={handleAdminLogin}>
+                  Entrar
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="fun-admin-panel__row">
+                  <span style={{ fontWeight: 700 }}>🛡️ Sesión admin activa</span>
+                  <button className="fun-btn fun-btn--ghost" type="button" onClick={handleAdminLogout}>
+                    Cerrar sesión
+                  </button>
+                </div>
+
+                {/* Crear anuncio */}
+                <form className="fun-admin-panel__section" onSubmit={handleCreateAnnouncement}>
+                  <label className="fun-admin-panel__label">📢 Crear anuncio (banner grande):</label>
+                  <div className="fun-admin-panel__row">
+                    <input
+                      className="fun-input"
+                      type="text"
+                      maxLength={500}
+                      placeholder="Escribe el anuncio que verán todos..."
+                      value={announText}
+                      onChange={(e) => setAnnounText(e.target.value)}
+                      required
+                    />
+                    <button
+                      className="fun-btn fun-btn--black"
+                      type="submit"
+                      disabled={announSending || !announText.trim()}
+                    >
+                      {announSending ? '...' : 'Publicar'}
+                    </button>
+                  </div>
+                </form>
+
+                {/* Borrar todas las publicaciones */}
+                <div className="fun-admin-panel__section">
+                  <label className="fun-admin-panel__label">⚠️ Borrado masivo:</label>
+                  <div className="fun-admin-panel__row">
+                    <button
+                      className="fun-btn fun-btn--danger"
+                      type="button"
+                      onClick={handleDeleteAllPosts}
+                    >
+                      🗑 Borrar todas las publicaciones
+                    </button>
+                    <span style={{ fontSize: 12, opacity: 0.8 }}>
+                      Conserva las del admin y la de más likes
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {adminStatus && (
+              <p className="fun-admin-panel__status" role="status" aria-live="polite">
+                {adminStatus}
+              </p>
+            )}
+          </section>
+        )}
+
+        <main className="fun-container">
+          <section className="fun-section" aria-labelledby="funacionTitle">
+            <div className="fun-section__header">
+              <h2 id="funacionTitle" className="fun-section__title">
+                Funacion
+              </h2>
+              <span className="fun-section__count">
+                {posts ? `${posts.length} ${posts.length === 1 ? 'publicación' : 'publicaciones'}` : '...'}
+              </span>
+            </div>
+
+            {/* Formulario */}
+            <form className="fun-post-form" aria-label="Crear nueva publicación" onSubmit={handleCreatePost}>
+              <input
+                className="fun-input"
+                type="text"
+                maxLength={40}
+                placeholder="Tu nombre (opcional — si lo dejas vacío, te pondremos uno anónimo)"
+                value={author}
+                onChange={(e) => setAuthor(e.target.value)}
+              />
+              <textarea
+                className="fun-input fun-input--textarea"
+                rows={2}
+                maxLength={280}
+                placeholder="¿Qué quieres contar?"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                required
+              />
+              <button className="fun-btn fun-btn--black" type="submit" disabled={submitting || !content.trim()}>
+                {submitting ? 'Publicando...' : 'Publicar'}
+              </button>
+            </form>
+
+            {/* SISTEMA DE FILTROS */}
+            <div className="fun-filters">
+              <div className="fun-filters__row">
+                <label className="fun-filters__label">Ordenar:</label>
+                <select
+                  className="fun-select"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as SortOption)}
+                >
+                  <option value="newest">🆕 Más recientes primero</option>
+                  <option value="oldest">📜 Más antiguos primero</option>
+                  <option value="most_liked">🔥 Más gustados</option>
+                  <option value="least_liked">👎 Menos gustados</option>
+                  <option value="most_commented">💬 Más comentados</option>
+                </select>
+              </div>
+
+              <div className="fun-filters__row">
+                <label className="fun-filters__label">Mostrar:</label>
+                <select
+                  className="fun-select"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value as FilterOption)}
+                >
+                  <option value="all">📋 Todas</option>
+                  <option value="admin">🛡️ Solo admin</option>
+                  <option value="users">👤 Solo usuarios</option>
+                </select>
+              </div>
+
+              <form className="fun-filters__search" onSubmit={handleSearchSubmit}>
+                <input
+                  className="fun-input fun-filters__search-input"
+                  type="text"
+                  maxLength={100}
+                  placeholder="🔎 Buscar en publicaciones..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                />
+                <button className="fun-btn fun-btn--black fun-btn--small" type="submit">Buscar</button>
+                {search && (
+                  <button className="fun-btn fun-btn--ghost fun-btn--small" type="button" onClick={clearSearch}>
+                    ✕ Limpiar
+                  </button>
+                )}
+              </form>
+            </div>
+
+            {/* Estado de búsqueda activa */}
+            {search && (
+              <p className="fun-search-active">
+                Mostrando resultados para: <strong>"{search}"</strong>
+              </p>
+            )}
+
+            {/* Lista de publicaciones */}
+            {loading ? (
+              <div className="fun-loading">Cargando publicaciones</div>
+            ) : posts && posts.length === 0 ? (
+              <p className="fun-empty-state">
+                {search
+                  ? 'No se encontraron publicaciones con esa búsqueda.'
+                  : 'No hay publicaciones todavía. ¡Sé el primero en Funar!'}
+              </p>
+            ) : (
+              <div className="fun-post-list" aria-live="polite">
+                {posts?.map((post) => (
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    isAdmin={isAdmin}
+                    commentsOpen={openComments.has(post.id)}
+                    onToggleComments={() => toggleComments(post.id)}
+                    onVote={(type) => handleVote(post.id, type)}
+                    onAddComment={(name, text) => handleAddComment(post.id, name, text)}
+                    onDeletePost={() => handleDeletePost(post.id)}
+                    onDeleteComment={(cid) => handleDeleteComment(post.id, cid)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        </main>
+
+        <footer className="fun-footer">
+          <p>© {new Date().getFullYear()} Fun Fun endb · Hecho con cariño amarillo.</p>
+        </footer>
+      </div>
     </AvailabilityGate>
   )
 }
