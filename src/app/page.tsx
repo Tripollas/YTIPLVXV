@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { AvailabilityGate } from '@/components/AvailabilityGate'
+import { RedirectMessage } from '@/components/RedirectMessage'
 
 /* ---------- Tipos ---------- */
 type Comment = {
@@ -72,6 +73,11 @@ function showToast(msg: string) {
 
 /* ---------- Componente principal ---------- */
 export default function Home() {
+  // Si esta variable de entorno está activa (solo en Vercel),
+  // mostramos la pantalla de redirección en vez del contenido normal.
+  // Netlify NO tiene esta variable → muestra la página normal.
+  const showRedirect = process.env.NEXT_PUBLIC_SHOW_REDIRECT_MESSAGE === 'true'
+
   const [posts, setPosts] = useState<Post[] | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -374,6 +380,13 @@ export default function Home() {
   }
 
   /* ---------- Render ---------- */
+
+  // MODO REDIRECCIÓN (solo Vercel): muestra pantalla de "Upss..."
+  // El contenido normal sigue disponible para Netlify.
+  if (showRedirect) {
+    return <RedirectMessage />
+  }
+
   return (
     <AvailabilityGate>
       <div className="fun-body">

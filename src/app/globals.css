@@ -875,6 +875,122 @@
 }
 
 /* ====================================================
+   PANTALLA DE REDIRECCIÓN (Vercel)
+   ==================================================== */
+.fun-redirect-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(32px, 6vw, 60px) 20px;
+  text-align: center;
+  gap: 22px;
+  max-width: 600px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.fun-redirect-screen__icon {
+  width: clamp(110px, 24vw, 170px);
+  height: clamp(110px, 24vw, 170px);
+  color: var(--fun-black);
+  filter: drop-shadow(6px 6px 0 var(--fun-white));
+  animation: fun-confused 3s ease-in-out infinite;
+}
+
+@keyframes fun-confused {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  25%      { transform: rotate(-4deg) translateY(-4px); }
+  50%      { transform: rotate(0deg) translateY(0); }
+  75%      { transform: rotate(4deg) translateY(-4px); }
+}
+
+.fun-redirect-screen__title {
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: clamp(48px, 12vw, 96px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  margin: 0;
+  text-transform: uppercase;
+  text-shadow: 4px 4px 0 var(--fun-white);
+}
+
+.fun-redirect-screen__title span {
+  display: inline-block;
+  background: var(--fun-black);
+  color: var(--fun-yellow);
+  padding: 0 12px;
+  transform: rotate(-3deg);
+  box-shadow: 3px 3px 0 var(--fun-white);
+  margin-left: 6px;
+}
+
+.fun-redirect-screen__message {
+  font-size: clamp(18px, 3.5vw, 24px);
+  font-weight: 600;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.fun-redirect-screen__message strong {
+  display: inline-block;
+  background: var(--fun-black);
+  color: var(--fun-yellow);
+  padding: 2px 10px;
+  border-radius: 6px;
+}
+
+.fun-redirect-screen__hint-box {
+  background: var(--fun-cream);
+  border: var(--fun-border);
+  border-radius: var(--fun-radius);
+  padding: 20px 24px;
+  box-shadow: 6px 6px 0 var(--fun-black);
+  width: 100%;
+  max-width: 460px;
+  position: relative;
+}
+
+.fun-redirect-screen__hint-box::before {
+  content: "👆";
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 32px;
+  animation: fun-point 1.5s ease-in-out infinite;
+}
+
+@keyframes fun-point {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50%      { transform: translateX(-50%) translateY(-6px); }
+}
+
+.fun-redirect-screen__hint-text {
+  margin: 0;
+  font-size: clamp(15px, 2.8vw, 18px);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.fun-redirect-screen__hint-text strong {
+  background: var(--fun-yellow);
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 2px solid var(--fun-black);
+}
+
+.fun-redirect-screen__footer {
+  font-size: 13px;
+  font-weight: 600;
+  color: #555;
+  margin: 8px 0 0;
+  opacity: 0.8;
+}
+
+/* ====================================================
    PANTALLA DE CERRADO (fuera de horario)
    ==================================================== */
 .fun-closed-screen {
