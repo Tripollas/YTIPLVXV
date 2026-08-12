@@ -1,22 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { isAdmin } from '@/lib/auth'
+import { randomBytes } from 'crypto'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 function genId(prefix = ''): string {
   const ts = Date.now().toString(36)
-  const rand = Math.random().toString(36).slice(2, 10)
+  const rand = randomBytes(8).toString('hex')
   return `${prefix}${ts}${rand}`
 }
 
 /**
  * POST /api/seed-db
- * Puebla la base de datos con datos de ejemplo.
+ * SOLO ADMIN. Puebla la base de datos con datos de ejemplo.
  * Body: { confirm: "yes" } para confirmar.
  */
 export async function POST(req: NextRequest) {
   try {
+    // Protegido: solo admin puede poblar la BD
+    const admin = await isAdmin()
+    if (!admin) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    }
+
     const body = await req.json().catch(() => ({}))
     if (body?.confirm !== 'yes') {
       return NextResponse.json(

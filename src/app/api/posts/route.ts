@@ -100,8 +100,8 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    // Rate limit: 10 publicaciones por minuto por usuario
-    const rl = await checkRateLimit('create_post', 10, 60_000)
+    // Rate limit estricto: 5 publicaciones por minuto por IP+cookie
+    const rl = await checkRateLimit('create_post', 5, 60_000)
     if (!rl.allowed) {
       return NextResponse.json(
         { error: 'Demasiadas publicaciones. Espera un minuto.' },

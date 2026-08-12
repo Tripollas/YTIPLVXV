@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isAdmin } from '@/lib/auth'
+import { checkRateLimit } from '@/lib/security'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -20,6 +21,15 @@ export async function POST(req: Request) {
     const admin = await isAdmin()
     if (!admin) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    }
+
+    // Rate limit estricto: 1 borrado masivo por minuto
+    const rl = await checkRateLimit('delete_all_posts', 1, 60_000)
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Demasiados borrados. Espera un minuto.' },
+        { status: 429 },
+      )
     }
 
     const body = await req.json().catch(() => ({}))

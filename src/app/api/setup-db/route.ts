@@ -1,18 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { isAdmin } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 /**
  * POST /api/setup-db
- * Crea las tablas en la base de datos Neon directamente desde Vercel.
- * Esto evita tener que correr comandos locales.
- *
+ * SOLO ADMIN. Crea las tablas en la base de datos Neon.
  * Body: { confirm: "yes" } para confirmar la creación.
  */
 export async function POST(req: NextRequest) {
   try {
+    // Protegido: solo admin puede crear tablas
+    const admin = await isAdmin()
+    if (!admin) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    }
+
     const body = await req.json().catch(() => ({}))
     if (body?.confirm !== 'yes') {
       return NextResponse.json(
@@ -168,10 +173,15 @@ export async function POST(req: NextRequest) {
 
 /**
  * GET /api/setup-db
- * Muestra información sobre el estado de las tablas.
+ * SOLO ADMIN. Muestra información sobre el estado de las tablas.
  */
 export async function GET() {
   try {
+    const admin = await isAdmin()
+    if (!admin) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    }
+
     const tables = await db.$queryRaw`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public'
@@ -180,12 +190,10 @@ export async function GET() {
     return NextResponse.json({
       tables,
       tableCount: Array.isArray(tables) ? tables.length : 0,
-      instructions:
-        'Para crear las tablas, haz un POST a esta URL con body: {"confirm":"yes"}',
     })
   } catch (err: any) {
     return NextResponse.json(
-      { error: err?.message || String(err), code: err?.code },
+      { error: 'Error' },
       { status: 500 },
     )
   }
