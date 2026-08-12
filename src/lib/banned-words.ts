@@ -10,7 +10,8 @@ import { sanitizeText } from './security'
 export const BLOCKED_WORDS: string[] = [
   'camacho',
   'adiz',
-  'claudia',
+  'claudia'
+  'samantha',
 ]
 
 /**
