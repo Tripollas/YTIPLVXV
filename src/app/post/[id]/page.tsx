@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import { AvailabilityGate } from '@/components/AvailabilityGate'
 import { RedirectMessage } from '@/components/RedirectMessage'
 import { BellNotifications } from '@/components/BellNotifications'
+import { SecurityClosed, isSecurityClosed } from '@/components/SecurityClosed'
 
 type Comment = {
   id: string
@@ -189,6 +190,11 @@ export default function PostDetailPage() {
   }
 
   /* ---------- Render ---------- */
+
+  // CIERRE POR SEGURIDAD: tiene prioridad sobre todo.
+  if (isSecurityClosed()) {
+    return <SecurityClosed />
+  }
 
   // MODO REDIRECCIÓN (solo Vercel)
   if (showRedirect) {

@@ -5,6 +5,7 @@ import { AvailabilityGate } from '@/components/AvailabilityGate'
 import { RedirectMessage } from '@/components/RedirectMessage'
 import { BellNotifications, useFeedStatus } from '@/components/BellNotifications'
 import { NewPostsBanner } from '@/components/NewPostsBanner'
+import { SecurityClosed, isSecurityClosed } from '@/components/SecurityClosed'
 
 /* ---------- Tipos ---------- */
 type Comment = {
@@ -391,6 +392,12 @@ export default function Home() {
   }
 
   /* ---------- Render ---------- */
+
+  // CIERRE POR SEGURIDAD: tiene prioridad sobre todo lo demás.
+  // Para reabrir: cambiar SECURITY_CLOSED a false en SecurityClosed.tsx
+  if (isSecurityClosed()) {
+    return <SecurityClosed />
+  }
 
   // MODO REDIRECCIÓN (solo Vercel): muestra pantalla de "Upss..."
   // El contenido normal sigue disponible para Netlify.
