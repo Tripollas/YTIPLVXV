@@ -105,6 +105,24 @@ export async function POST(req: NextRequest) {
       result.steps.push({ step: 'createAnnouncementTable', status: 'FAILED', error: e?.message })
     }
 
+    // Paso 3c: Crear tabla Notification
+    try {
+      await db.$executeRaw`
+        CREATE TABLE IF NOT EXISTS "Notification" (
+          id TEXT PRIMARY KEY,
+          "userId" TEXT NOT NULL,
+          "postId" TEXT NOT NULL,
+          "commentId" TEXT,
+          "actorName" TEXT NOT NULL,
+          read BOOLEAN NOT NULL DEFAULT FALSE,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      `
+      result.steps.push({ step: 'createNotificationTable', status: 'OK' })
+    } catch (e: any) {
+      result.steps.push({ step: 'createNotificationTable', status: 'FAILED', error: e?.message })
+    }
+
     // Paso 4: Crear índices
     try {
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_createdAt_idx" ON "Post"("createdAt")`
@@ -114,6 +132,8 @@ export async function POST(req: NextRequest) {
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Comment_createdAt_idx" ON "Comment"("createdAt")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Vote_postId_idx" ON "Vote"("postId")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Announcement_active_idx" ON "Announcement"("active")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Notification_userId_read_idx" ON "Notification"("userId", "read")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Notification_createdAt_idx" ON "Notification"("createdAt")`
       result.steps.push({ step: 'createIndexes', status: 'OK' })
     } catch (e: any) {
       result.steps.push({ step: 'createIndexes', status: 'FAILED', error: e?.message })

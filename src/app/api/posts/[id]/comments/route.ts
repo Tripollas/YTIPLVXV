@@ -81,6 +81,23 @@ export async function POST(
       },
     })
 
+    // Crear notificación para el autor del post (si no es el mismo que comenta)
+    if (post.authorId !== (admin ? 'admin' : userId)) {
+      try {
+        await db.notification.create({
+          data: {
+            userId: post.authorId, // destinatario = autor del post
+            postId: id,
+            commentId: comment.id,
+            actorName: admin ? 'Admin' : displayName,
+          },
+        })
+      } catch (notifErr) {
+        // Si falla la notificación, no rompemos el comentario
+        console.error('No se pudo crear notificación:', notifErr)
+      }
+    }
+
     return NextResponse.json({ comment }, { status: 201 })
   } catch (err: any) {
     console.error('POST /api/posts/[id]/comments error:', err)

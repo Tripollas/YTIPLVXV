@@ -39,13 +39,10 @@ function getColombiaTime(): string {
 }
 
 /**
- * Calcula cuánto falta hasta la próxima apertura (3 PM hoy).
- * Retorna un string legible como "2h 15m".
+ * Obtiene la fecha/hora actual en Colombia como objeto Date.
  */
-function getTimeUntilOpen(): string {
+function getColombiaNow(): Date {
   const now = new Date()
-  // 3 PM en Colombia = 20:00 UTC (Colombia es UTC-5)
-  // Pero para evitar problemas con DST, calculamos con Intl
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Bogota',
     year: 'numeric',
@@ -64,22 +61,54 @@ function getTimeUntilOpen(): string {
   const hour = parseInt(get('hour'), 10) % 24
   const minute = parseInt(get('minute'), 10)
   const second = parseInt(get('second'), 10)
+  return new Date(year, month, day, hour, minute, second)
+}
 
-  const nowInColombia = new Date(year, month, day, hour, minute, second)
+/**
+ * Calcula cuánto falta hasta la próxima apertura (3 PM hoy).
+ * Retorna un string legible como "2h 15m".
+ */
+function getTimeUntilOpen(): string {
+  const nowInColombia = getColombiaNow()
+  const year = nowInColombia.getFullYear()
+  const month = nowInColombia.getMonth()
+  const day = nowInColombia.getDate()
   let openTime = new Date(year, month, day, 15, 0, 0) // 3 PM hoy
   if (nowInColombia >= openTime) {
-    // Ya pasó 3 PM hoy → próximo apertura es mañana 3 PM
     openTime = new Date(year, month, day + 1, 15, 0, 0)
   }
-
   const diffMs = openTime.getTime() - nowInColombia.getTime()
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
   const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
+  if (diffHours > 0) return `${diffHours}h ${diffMinutes}m`
+  return `${diffMinutes}m`
+}
+
+/**
+ * Calcula cuánto falta hasta el cierre (8 PM hoy).
+ * Retorna un string como "2h 15m 30s" para el countdown en vivo.
+ */
+function getTimeUntilClose(): string {
+  const nowInColombia = getColombiaNow()
+  const year = nowInColombia.getFullYear()
+  const month = nowInColombia.getMonth()
+  const day = nowInColombia.getDate()
+  const closeTime = new Date(year, month, day, 20, 0, 0) // 8 PM hoy
+
+  const diffMs = closeTime.getTime() - nowInColombia.getTime()
+  if (diffMs <= 0) return '0s'
+
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
+  const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
+  const diffSeconds = Math.floor((diffMs % (1000 * 60)) / 1000)
 
   if (diffHours > 0) {
-    return `${diffHours}h ${diffMinutes}m`
+    return `${diffHours}h ${String(diffMinutes).padStart(2, '0')}m ${String(diffSeconds).padStart(2, '0')}s`
   }
-  return `${diffMinutes}m`
+  if (diffMinutes > 0) {
+    return `${diffMinutes}m ${String(diffSeconds).padStart(2, '0')}s`
+  }
+  return `${diffSeconds}s`
 }
 
 const OPEN_HOUR = 15 // 3 PM
@@ -90,6 +119,7 @@ type AvailabilityState = {
   currentHour: number
   currentTime: string
   timeUntilOpen: string
+  timeUntilClose: string
 }
 
 function checkAvailability(): AvailabilityState {
@@ -99,6 +129,7 @@ function checkAvailability(): AvailabilityState {
     currentHour: hour,
     currentTime: getColombiaTime(),
     timeUntilOpen: getTimeUntilOpen(),
+    timeUntilClose: getTimeUntilClose(),
   }
 }
 
@@ -116,8 +147,8 @@ export function AvailabilityGate({ children }: { children: React.ReactNode }) {
     const update = () => setState(checkAvailability())
     update()
 
-    // Verificar cada 30 segundos (por si la hora cambia mientras la página está abierta)
-    const interval = setInterval(update, 30_000)
+    // Verificar cada 1 segundo para que el countdown sea en vivo
+    const interval = setInterval(update, 1000)
 
     // También actualizar cuando la pestaña vuelve a estar visible
     const onVisibility = () => {
@@ -142,9 +173,14 @@ export function AvailabilityGate({ children }: { children: React.ReactNode }) {
     )
   }
 
-  // Si está dentro del horario, mostrar el contenido normal
+  // Si está dentro del horario, mostrar el contenido normal + countdown fijo
   if (state.isOpen) {
-    return <>{children}</>
+    return (
+      <>
+        {children}
+        <CountdownBanner timeUntilClose={state.timeUntilClose} />
+      </>
+    )
   }
 
   // Si está fuera del horario, mostrar pantalla de carita triste
@@ -198,6 +234,29 @@ export function AvailabilityGate({ children }: { children: React.ReactNode }) {
       <footer className="fun-footer">
         <p>© {new Date().getFullYear()} Fun Fun endb · Hecho con cariño amarillo.</p>
       </footer>
+    </div>
+  )
+}
+
+/**
+ * Banner fijo en la parte inferior que muestra cuánto falta
+ * para que cierre la página (8 PM hora Colombia).
+ * Solo visible cuando la página está abierta.
+ */
+function CountdownBanner({ timeUntilClose }: { timeUntilClose: string }) {
+  // Si faltan menos de 10 minutos, mostramos estilo de urgencia (rojo)
+  const isUrgent = timeUntilClose.startsWith('0') || /^[0-9]m/.test(timeUntilClose)
+
+  return (
+    <div
+      className={`fun-countdown-banner${isUrgent ? ' fun-countdown-banner--urgent' : ''}`}
+      role="status"
+      aria-live="polite"
+    >
+      <span className="fun-countdown-banner__icon" aria-hidden="true">⏰</span>
+      <span className="fun-countdown-banner__text">
+        Cierra en <strong>{timeUntilClose}</strong>
+      </span>
     </div>
   )
 }

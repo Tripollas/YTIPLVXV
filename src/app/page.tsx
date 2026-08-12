@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { AvailabilityGate } from '@/components/AvailabilityGate'
 import { RedirectMessage } from '@/components/RedirectMessage'
+import { BellNotifications, useFeedStatus } from '@/components/BellNotifications'
+import { NewPostsBanner } from '@/components/NewPostsBanner'
 
 /* ---------- Tipos ---------- */
 type Comment = {
@@ -105,6 +107,15 @@ export default function Home() {
 
   // Set de posts con comentarios abiertos
   const [openComments, setOpenComments] = useState<Set<string>>(new Set())
+
+  // Feed status (para detectar mensajes nuevos y notificaciones)
+  const { newPostsCount, markSeen } = useFeedStatus()
+
+  // Cuando el usuario recarga la página manualmente o crea un post,
+  // reseteamos el contador de mensajes nuevos
+  useEffect(() => {
+    markSeen()
+  }, [markSeen])
 
   const fetchPosts = useCallback(async () => {
     try {
@@ -389,6 +400,15 @@ export default function Home() {
 
   return (
     <AvailabilityGate>
+      {/* Campana de notificaciones (esquina superior derecha) */}
+      <BellNotifications />
+
+      {/* Banner de mensajes nuevos (arriba al centro, solo si hay) */}
+      <NewPostsBanner
+        count={newPostsCount}
+        onReload={() => window.location.reload()}
+      />
+
       <div className="fun-body">
         {/* HERO / BANNER */}
         <header className="fun-hero" role="banner">

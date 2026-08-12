@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import { AvailabilityGate } from '@/components/AvailabilityGate'
 import { RedirectMessage } from '@/components/RedirectMessage'
+import { BellNotifications } from '@/components/BellNotifications'
 
 type Comment = {
   id: string
@@ -196,6 +197,7 @@ export default function PostDetailPage() {
 
   return (
     <AvailabilityGate>
+      <BellNotifications />
       <div className="fun-body">
         {/* HERO (versión compacta para no romper el estilo) */}
         <header className="fun-hero" role="banner">
