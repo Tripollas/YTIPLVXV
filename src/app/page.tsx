@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useCallback } from 'react'
+import { AvailabilityGate } from '@/components/AvailabilityGate'
 
 /* ---------- Tipos ---------- */
 type Comment = {
@@ -242,6 +243,7 @@ export default function Home() {
 
   /* ---------- Render ---------- */
   return (
+    <AvailabilityGate>
     <div className="fun-body">
       {/* HERO / BANNER */}
       <header className="fun-hero" role="banner">
@@ -383,6 +385,7 @@ export default function Home() {
         <p>© {new Date().getFullYear()} Fun Fun endb · Hecho con cariño amarillo.</p>
       </footer>
     </div>
+    </AvailabilityGate>
   )
 }
 
