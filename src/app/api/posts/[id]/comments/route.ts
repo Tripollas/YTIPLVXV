@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { ensureAnonIdentity } from '@/lib/identity'
 import { isAdmin } from '@/lib/auth'
 import { sanitizeText, sanitizeName, checkRateLimit } from '@/lib/security'
+import { validateContent } from '@/lib/banned-words'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -47,9 +48,19 @@ export async function POST(
 
     const { id } = await params
     const body = await req.json().catch(() => ({}))
-    const content = sanitizeText(body?.content, 280)
-    if (!content) {
-      return NextResponse.json({ error: 'El comentario no puede estar vacío' }, { status: 400 })
+
+    // Validar contenido + palabras bloqueadas
+    const validation = validateContent(body?.content, 280, 'comentario')
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
+    }
+    const content = validation.content
+
+    // Validar nombre del autor
+    const authorName = sanitizeName(body?.name)
+    const authorBlocked = authorName ? validateContent(authorName, 40, 'nombre') : null
+    if (authorBlocked && !authorBlocked.ok) {
+      return NextResponse.json({ error: authorBlocked.error }, { status: 400 })
     }
 
     const post = await db.post.findUnique({ where: { id } })
@@ -58,7 +69,7 @@ export async function POST(
     }
 
     const admin = await isAdmin()
-    const { userId, displayName } = await ensureAnonIdentity(sanitizeName(body?.name))
+    const { userId, displayName } = await ensureAnonIdentity(authorName)
 
     const comment = await db.comment.create({
       data: {

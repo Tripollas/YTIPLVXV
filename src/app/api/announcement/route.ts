@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isAdmin } from '@/lib/auth'
 import { sanitizeText } from '@/lib/security'
+import { validateContent } from '@/lib/banned-words'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -41,10 +42,13 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}))
-    const content = sanitizeText(body?.content, 500)
-    if (!content) {
-      return NextResponse.json({ error: 'El anuncio no puede estar vacío' }, { status: 400 })
+
+    // Validar contenido + palabras bloqueadas (mismo filtro para el admin)
+    const validation = validateContent(body?.content, 500, 'anuncio')
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
+    const content = validation.content
 
     // Desactivar anuncios anteriores
     await db.announcement.updateMany({
