@@ -8,6 +8,31 @@ import { validateContent } from '@/lib/banned-words'
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+/**
+ * Verifica un token de Turnstile contra Cloudflare.
+ * Si no hay secret configurado, acepta (modo dev).
+ */
+async function verifyTurnstile(token: string | undefined): Promise<boolean> {
+  const secret = process.env.TURNSTILE_SECRET_KEY
+  if (!secret) return true // modo dev: aceptar
+  if (!token) return false
+
+  try {
+    const formData = new URLSearchParams()
+    formData.append('secret', secret)
+    formData.append('response', token)
+
+    const cfRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: formData,
+    })
+    const cfData = await cfRes.json()
+    return cfData.success === true
+  } catch {
+    return false
+  }
+}
+
 type SortOption = 'newest' | 'oldest' | 'most_liked' | 'least_liked' | 'most_commented'
 type FilterOption = 'all' | 'admin' | 'users'
 
@@ -110,6 +135,15 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}))
+
+    // Verificar Turnstile (anti-bot)
+    const turnstileOk = await verifyTurnstile(body?.turnstileToken)
+    if (!turnstileOk) {
+      return NextResponse.json(
+        { error: 'Verificación anti-bot fallida. Recarga e intenta de nuevo.' },
+        { status: 403 },
+      )
+    }
 
     // Validar contenido + palabras bloqueadas
     const validation = validateContent(body?.content, 280, 'contenido')

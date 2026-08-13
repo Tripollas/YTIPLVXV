@@ -51,6 +51,14 @@ export default function RootLayout({
       >
         {children}
         <Toaster />
+        {/* Cloudflare Turnstile script — solo se carga si está configurado */}
+        {process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
+          <script
+            async
+            defer
+            src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+          />
+        )}
       </body>
     </html>
   );

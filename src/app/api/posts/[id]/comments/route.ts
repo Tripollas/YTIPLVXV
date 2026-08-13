@@ -9,6 +9,28 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 /**
+ * Verifica un token de Turnstile contra Cloudflare.
+ */
+async function verifyTurnstile(token: string | undefined): Promise<boolean> {
+  const secret = process.env.TURNSTILE_SECRET_KEY
+  if (!secret) return true // modo dev
+  if (!token) return false
+  try {
+    const formData = new URLSearchParams()
+    formData.append('secret', secret)
+    formData.append('response', token)
+    const cfRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: formData,
+    })
+    const cfData = await cfRes.json()
+    return cfData.success === true
+  } catch {
+    return false
+  }
+}
+
+/**
  * GET /api/posts/[id]/comments
  */
 export async function GET(
@@ -48,6 +70,15 @@ export async function POST(
 
     const { id } = await params
     const body = await req.json().catch(() => ({}))
+
+    // Verificar Turnstile (anti-bot)
+    const turnstileOk = await verifyTurnstile(body?.turnstileToken)
+    if (!turnstileOk) {
+      return NextResponse.json(
+        { error: 'Verificación anti-bot fallida. Recarga e intenta de nuevo.' },
+        { status: 403 },
+      )
+    }
 
     // Validar contenido + palabras bloqueadas
     const validation = validateContent(body?.content, 280, 'comentario')

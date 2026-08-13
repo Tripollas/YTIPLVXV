@@ -6,6 +6,7 @@ import { RedirectMessage } from '@/components/RedirectMessage'
 import { BellNotifications, useFeedStatus } from '@/components/BellNotifications'
 import { NewPostsBanner } from '@/components/NewPostsBanner'
 import { SecurityClosed, isSecurityClosed } from '@/components/SecurityClosed'
+import { TurnstileWidget } from '@/components/TurnstileWidget'
 
 /* ---------- Tipos ---------- */
 type Comment = {
@@ -96,6 +97,7 @@ export default function Home() {
   // Formulario de post
   const [author, setAuthor] = useState('')
   const [content, setContent] = useState('')
+  const [postTurnstileToken, setPostTurnstileToken] = useState('')
 
   // Panel de admin
   const [adminOpen, setAdminOpen] = useState(false)
@@ -172,16 +174,28 @@ export default function Home() {
     e.preventDefault()
     const c = content.trim()
     if (!c) return
+
+    // Si Turnstile está configurado, requerir token
+    if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !postTurnstileToken) {
+      showToast('Completa la verificación anti-bot primero')
+      return
+    }
+
     setSubmitting(true)
     try {
       const res = await fetch('/api/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: c, name: author.trim() || undefined }),
+        body: JSON.stringify({
+          content: c,
+          name: author.trim() || undefined,
+          turnstileToken: postTurnstileToken,
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Error al publicar')
       setContent('')
+      setPostTurnstileToken('') // reset token después de usarlo
       await fetchPosts()
     } catch (e: any) {
       showToast(e.message || 'No se pudo publicar')
@@ -213,12 +227,16 @@ export default function Home() {
     }
   }
 
-  async function handleAddComment(postId: string, name: string, text: string) {
+  async function handleAddComment(postId: string, name: string, text: string, turnstileToken?: string) {
     try {
       const res = await fetch(`/api/posts/${postId}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: text, name: name.trim() || undefined }),
+        body: JSON.stringify({
+          content: text,
+          name: name.trim() || undefined,
+          turnstileToken: turnstileToken || '',
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Error al comentar')
@@ -581,7 +599,12 @@ export default function Home() {
                 onChange={(e) => setContent(e.target.value)}
                 required
               />
-              <button className="fun-btn fun-btn--black" type="submit" disabled={submitting || !content.trim()}>
+              <TurnstileWidget onToken={setPostTurnstileToken} />
+              <button
+                className="fun-btn fun-btn--black"
+                type="submit"
+                disabled={submitting || !content.trim() || (!!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !postTurnstileToken)}
+              >
                 {submitting ? 'Publicando...' : 'Publicar'}
               </button>
             </form>
@@ -660,7 +683,7 @@ export default function Home() {
                     commentsOpen={openComments.has(post.id)}
                     onToggleComments={() => toggleComments(post.id)}
                     onVote={(type) => handleVote(post.id, type)}
-                    onAddComment={(name, text) => handleAddComment(post.id, name, text)}
+                    onAddComment={(name, text, token) => handleAddComment(post.id, name, text, token)}
                     onDeletePost={() => handleDeletePost(post.id)}
                     onDeleteComment={(cid) => handleDeleteComment(post.id, cid)}
                     onShare={() => handleShare(post.id)}
@@ -696,7 +719,7 @@ function PostCard({
   commentsOpen: boolean
   onToggleComments: () => void
   onVote: (type: 'like' | 'dislike') => void
-  onAddComment: (name: string, text: string) => void
+  onAddComment: (name: string, text: string, turnstileToken?: string) => void
   onDeletePost: () => void
   onDeleteComment: (commentId: string) => void
   onShare: () => void
@@ -704,13 +727,20 @@ function PostCard({
   const [commentName, setCommentName] = useState('')
   const [commentText, setCommentText] = useState('')
   const [sending, setSending] = useState(false)
+  const [commentTurnstileToken, setCommentTurnstileToken] = useState('')
 
   async function submitComment(e: React.FormEvent) {
     e.preventDefault()
     if (!commentText.trim()) return
+    // Si Turnstile está configurado, requerir token
+    if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !commentTurnstileToken) {
+      showToast('Completa la verificación anti-bot primero')
+      return
+    }
     setSending(true)
-    await onAddComment(commentName, commentText.trim())
+    await onAddComment(commentName, commentText.trim(), commentTurnstileToken)
     setCommentText('')
+    setCommentTurnstileToken('')
     setSending(false)
   }
 
@@ -833,7 +863,12 @@ function PostCard({
               onChange={(e) => setCommentText(e.target.value)}
               required
             />
-            <button className="fun-btn fun-btn--black fun-btn--small" type="submit" disabled={sending}>
+            <TurnstileWidget onToken={setCommentTurnstileToken} />
+            <button
+              className="fun-btn fun-btn--black fun-btn--small"
+              type="submit"
+              disabled={sending || (!!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !commentTurnstileToken)}
+            >
               {sending ? 'Enviando...' : 'Comentar'}
             </button>
           </form>
