@@ -111,12 +111,12 @@ export async function moderateContent(content: string): Promise<ModerationResult
  * Emoji y etiqueta por categoría.
  */
 export const CATEGORY_LABELS: Record<string, { emoji: string; label: string; color: string }> = {
-  achievement: { emoji: '🏆', label: 'Logro', color: '#FDD835' },       // amarillo
-  event: { emoji: '📅', label: 'Evento', color: '#4CAF50' },            // verde
-  gratitude: { emoji: '🙏', label: 'Agradecimiento', color: '#FFFFFF' }, // blanco
-  tip: { emoji: '💡', label: 'Tip', color: '#FFC107' },                 // amarillo profundo
-  poll: { emoji: '🗳️', label: 'Encuesta', color: '#388E3C' },           // verde oscuro
-  casual: { emoji: '💬', label: 'Casual', color: '#FFFDE7' },           // amarillo muy claro
+  achievement: { emoji: '🏆', label: 'Logro', color: '#FDD835' },        // amarillo
+  event: { emoji: '📅', label: 'Evento', color: '#4CAF50' },             // verde
+  gratitude: { emoji: '🙏', label: 'Agradecimiento', color: '#E63946' }, // rojo
+  tip: { emoji: '💡', label: 'Tip', color: '#FFFFFF' },                  // blanco
+  poll: { emoji: '🗳️', label: 'Encuesta', color: '#388E3C' },            // verde oscuro
+  casual: { emoji: '💬', label: 'Casual', color: '#FFC107' },            // amarillo profundo
 }
 
 export function getCategoryInfo(category: string) {

@@ -788,7 +788,10 @@ function PostCard({
         {post.isAdmin && <span className="fun-post__badge">ADMIN</span>}
         <span
           className="foco-category-badge"
-          style={{ background: catInfo.color }}
+          style={{
+            background: catInfo.color,
+            color: catInfo.color === '#FFFFFF' || catInfo.color === '#FDD835' || catInfo.color === '#FFC107' ? '#1A1A1A' : '#FFFFFF',
+          }}
           title={`Categoría: ${catInfo.label}`}
         >
           {catInfo.emoji} {catInfo.label}

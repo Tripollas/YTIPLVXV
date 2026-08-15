@@ -122,7 +122,7 @@
 }
 
 /* =====================================================
-   Foco ENB — Estilo sólido verde + amarillo + blanco
+   Foco ENB — Estilo sólido rojo + amarillo + verde + blanco
    ===================================================== */
 
 :root {
@@ -130,12 +130,13 @@
   --fun-yellow-deep: #FFC107;  /* amarillo más profundo */
   --fun-black: #1A1A1A;        /* negro para texto/contornos */
   --fun-white: #FFFFFF;        /* blanco óptico */
-  --fun-cream: #FFFDE7;        /* amarillo muy claro (fondos suaves) */
-  --fun-pink: #4CAF50;         /* alias compatibilidad → verde */
-  --fun-coral: #4CAF50;        /* alias compatibilidad → verde */
-  --fun-red: #4CAF50;          /* alias compatibilidad → verde */
+  --fun-cream: #FFFDE7;        /* amarillo muy claro */
+  --fun-red: #E63946;          /* rojo coral intenso */
+  --fun-red-deep: #C1121F;     /* rojo oscuro */
+  --fun-pink: #E63946;         /* alias compatibilidad → rojo */
+  --fun-coral: #E63946;        /* alias compatibilidad → rojo */
   --fun-green: #4CAF50;        /* verde principal */
-  --fun-green-deep: #388E3C;   /* verde oscuro (hover) */
+  --fun-green-deep: #388E3C;   /* verde oscuro */
   --fun-shadow: 6px 6px 0 var(--fun-black);
   --fun-shadow-sm: 3px 3px 0 var(--fun-black);
   --fun-border: 3px solid var(--fun-black);
@@ -146,7 +147,7 @@
 }
 
 .fun-body {
-  background: var(--fun-green);
+  background: var(--fun-white);
   color: var(--fun-black);
   font-family: var(--fun-font-body);
   min-height: 100vh;
@@ -195,8 +196,8 @@
 
 .fun-hero__title span {
   display: inline-block;
-  background: var(--fun-white);
-  color: var(--fun-green-deep);
+  background: var(--fun-red);
+  color: var(--fun-white);
   padding: 0 12px;
   transform: rotate(-2deg);
   box-shadow: var(--fun-shadow-sm);
@@ -236,15 +237,15 @@
 .fun-btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--fun-black); }
 .fun-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.fun-btn--black { background: var(--fun-white); color: var(--fun-green-deep); }
-.fun-btn--black:hover:not(:disabled) { background: var(--fun-yellow); color: var(--fun-black); }
+.fun-btn--black { background: var(--fun-green); color: var(--fun-white); }
+.fun-btn--black:hover:not(:disabled) { background: var(--fun-green-deep); color: var(--fun-white); }
 
 .fun-btn--ghost { background: transparent; color: var(--fun-black); border-color: var(--fun-black); }
-.fun-btn--ghost:hover:not(:disabled) { background: var(--fun-white); color: var(--fun-green-deep); border-color: var(--fun-black); }
+.fun-btn--ghost:hover:not(:disabled) { background: var(--fun-white); color: var(--fun-red); border-color: var(--fun-black); }
 
 .fun-btn--small { padding: 6px 10px; font-size: 12px; }
-.fun-btn--danger { background: var(--fun-black); color: var(--fun-yellow); border-color: var(--fun-black); }
-.fun-btn--danger:hover:not(:disabled) { background: var(--fun-green-deep); color: var(--fun-white); }
+.fun-btn--danger { background: var(--fun-red); color: var(--fun-white); border-color: var(--fun-black); }
+.fun-btn--danger:hover:not(:disabled) { background: var(--fun-red-deep); color: var(--fun-white); }
 
 /* Inputs */
 .fun-input {
@@ -266,7 +267,7 @@
 
 /* Admin panel */
 .fun-admin-panel {
-  background: var(--fun-green-deep);
+  background: var(--fun-red);
   color: var(--fun-white);
   padding: 16px 20px;
   border-bottom: var(--fun-border);
@@ -477,8 +478,8 @@
 .fun-like-btn:hover:not(:disabled), .fun-dislike-btn:hover:not(:disabled) { transform: translateY(-1px); }
 .fun-like-btn:disabled, .fun-dislike-btn:disabled { opacity: 0.6; cursor: wait; }
 
-.fun-like-btn--active { background: var(--fun-green-deep); color: var(--fun-white); }
-.fun-dislike-btn--active { background: var(--fun-black); color: var(--fun-yellow); }
+.fun-like-btn--active { background: var(--fun-green); color: var(--fun-white); }
+.fun-dislike-btn--active { background: var(--fun-red); color: var(--fun-white); }
 
 .fun-comment-toggle {
   margin-left: auto;
@@ -844,8 +845,8 @@
 
 /* Footer */
 .fun-footer {
-  background: var(--fun-yellow);
-  color: var(--fun-black);
+  background: var(--fun-green);
+  color: var(--fun-white);
   text-align: center;
   padding: 18px 16px;
   font-size: 13px;
@@ -1702,8 +1703,8 @@
   font-weight: 700;
   font-size: 11px;
   background: transparent;
-  border: 2px solid var(--fun-black);
-  color: var(--fun-black);
+  border: 2px solid var(--fun-red);
+  color: var(--fun-red);
   padding: 4px 8px;
   border-radius: 6px;
   cursor: pointer;
@@ -1712,8 +1713,8 @@
 }
 
 .foco-report-btn:hover {
-  background: var(--fun-black);
-  color: var(--fun-yellow);
+  background: var(--fun-red);
+  color: var(--fun-white);
 }
 
 /* Estado pendiente (revisión admin) */
