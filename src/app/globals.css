@@ -122,17 +122,19 @@
 }
 
 /* =====================================================
-   Foco ENB — Estilo moderno azul + blanco + rosa
+   Foco ENB — Estilo pop blanco + rojo + amarillo + verde
    ===================================================== */
 
 :root {
-  --fun-yellow: #2D9CDB;       /* azul cielo (del logo) */
-  --fun-yellow-deep: #2383b8;  /* azul más profundo */
-  --fun-black: #1a1a2e;        /* azul oscuro casi negro */
-  --fun-white: #ffffff;
-  --fun-cream: #f0f8ff;        /* azul muy claro */
-  --fun-pink: #FF8FAB;         /* rosa del logo */
-  --fun-coral: #FF6B6B;        /* coral del logo */
+  --fun-yellow: #FDD835;       /* amarillo solar */
+  --fun-yellow-deep: #FFD60A;  /* amarillo canaria */
+  --fun-black: #1A1A1A;        /* negro carbón */
+  --fun-white: #FFFFFF;        /* blanco óptico */
+  --fun-cream: #FFFDE7;        /* amarillo muy claro */
+  --fun-pink: #E63946;         /* rojo coral intenso */
+  --fun-coral: #E63946;        /* mismo rojo para compatibilidad */
+  --fun-red: #E63946;          /* rojo coral */
+  --fun-green: #2ECC71;        /* verde esmeralda */
   --fun-shadow: 6px 6px 0 var(--fun-black);
   --fun-shadow-sm: 3px 3px 0 var(--fun-black);
   --fun-border: 3px solid var(--fun-black);
@@ -144,6 +146,10 @@
 
 .fun-body {
   background: var(--fun-yellow);
+  background-image:
+    linear-gradient(135deg, var(--fun-yellow) 0%, var(--fun-yellow) 25%, var(--fun-green) 25%, var(--fun-green) 50%, var(--fun-pink) 50%, var(--fun-pink) 75%, var(--fun-white) 75%, var(--fun-white) 100%);
+  background-size: 80px 80px;
+  background-attachment: fixed;
   color: var(--fun-black);
   font-family: var(--fun-font-body);
   min-height: 100vh;
@@ -154,7 +160,7 @@
 
 /* Hero / Banner */
 .fun-hero {
-  background: var(--fun-yellow);
+  background: var(--fun-white);
   border-bottom: var(--fun-border);
   padding: clamp(28px, 8vw, 72px) 20px clamp(24px, 5vw, 48px);
   text-align: center;
@@ -163,6 +169,7 @@
   flex-direction: column;
   align-items: center;
   gap: 14px;
+  box-shadow: 0 4px 0 var(--fun-black);
 }
 
 .fun-hero__smiley {
@@ -191,8 +198,8 @@
 
 .fun-hero__title span {
   display: inline-block;
-  background: var(--fun-black);
-  color: var(--fun-yellow);
+  background: var(--fun-pink);
+  color: var(--fun-white);
   padding: 0 12px;
   transform: rotate(-2deg);
   box-shadow: var(--fun-shadow-sm);
@@ -232,8 +239,8 @@
 .fun-btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--fun-black); }
 .fun-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.fun-btn--black { background: var(--fun-black); color: var(--fun-yellow); }
-.fun-btn--black:hover:not(:disabled) { background: #1a1a1a; }
+.fun-btn--black { background: var(--fun-green); color: var(--fun-black); }
+.fun-btn--black:hover:not(:disabled) { background: #27AE60; }
 
 .fun-btn--ghost { background: transparent; color: var(--fun-black); }
 .fun-btn--ghost:hover:not(:disabled) { background: var(--fun-black); color: var(--fun-yellow); }
@@ -263,6 +270,7 @@
 /* Admin panel */
 .fun-admin-panel {
   background: var(--fun-black);
+  background-image: linear-gradient(135deg, var(--fun-black) 0%, #2d2d2d 100%);
   color: var(--fun-yellow);
   padding: 16px 20px;
   border-bottom: var(--fun-border);
@@ -840,8 +848,8 @@
 
 /* Footer */
 .fun-footer {
-  background: var(--fun-black);
-  color: var(--fun-yellow);
+  background: var(--fun-pink);
+  color: var(--fun-white);
   text-align: center;
   padding: 18px 16px;
   font-size: 13px;
@@ -1686,7 +1694,7 @@
   font-size: 10px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--fun-white);
+  color: var(--fun-black);
   border: 2px solid var(--fun-black);
 }
 

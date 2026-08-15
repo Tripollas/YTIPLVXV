@@ -27,15 +27,16 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://fonts.googleapis.com",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://fonts.googleapis.com https://challenges.cloudflare.com https://ingesteer.services-prod.nsvcs.net",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",
               "img-src 'self' data: https:",
-              "connect-src 'self'",
+              "connect-src 'self' https://challenges.cloudflare.com https://ingesteer.services-prod.nsvcs.net https://api.groq.com",
               "frame-ancestors 'none'",
               "form-action 'self'",
               "base-uri 'self'",
               "object-src 'none'",
+              "frame-src https://challenges.cloudflare.com",
             ].join("; "),
           },
           // X-XSS-Protection (legacy pero buena práctica)
