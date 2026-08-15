@@ -8,7 +8,7 @@
  */
 
 // Cambia esta variable a false para reabrir la página
-const SECURITY_CLOSED = true
+const SECURITY_CLOSED = false
 
 export function SecurityClosed() {
   if (!SECURITY_CLOSED) return null

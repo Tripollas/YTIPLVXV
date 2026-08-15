@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import { AvailabilityGate } from '@/components/AvailabilityGate'
-import { RedirectMessage } from '@/components/RedirectMessage'
 import { BellNotifications } from '@/components/BellNotifications'
 import { SecurityClosed, isSecurityClosed } from '@/components/SecurityClosed'
 
@@ -64,10 +63,6 @@ function showToast(msg: string) {
 export default function PostDetailPage() {
   const params = useParams<{ id: string }>()
   const postId = params.id
-
-  // Si Vercel tiene activada la variable de redirección, mostrar el mensaje
-  // en vez del contenido normal (migración a Netlify).
-  const showRedirect = process.env.NEXT_PUBLIC_SHOW_REDIRECT_MESSAGE === 'true'
 
   const [post, setPost] = useState<Post | null>(null)
   const [loading, setLoading] = useState(true)
@@ -194,11 +189,6 @@ export default function PostDetailPage() {
   // CIERRE POR SEGURIDAD: tiene prioridad sobre todo.
   if (isSecurityClosed()) {
     return <SecurityClosed />
-  }
-
-  // MODO REDIRECCIÓN (solo Vercel)
-  if (showRedirect) {
-    return <RedirectMessage />
   }
 
   return (

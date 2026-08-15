@@ -14,20 +14,20 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Fun Fun endb",
-  description: "Publica, ríete, comenta. Todo el mundo tiene algo que decir.",
-  keywords: ["Fun Fun endb", "foro", "comentarios", "publicaciones"],
-  authors: [{ name: "Fun Fun endb" }],
+  title: "Foco ENB",
+  description: "Tu colegio, tu voz, sin hate. Comparte logros, eventos y cosas positivas.",
+  keywords: ["Foco ENB", "colegio", "comunidad", "estudiantes", "positivo"],
+  authors: [{ name: "Foco ENB" }],
   openGraph: {
-    title: "Fun Fun endb",
-    description: "Publica, ríete, comenta. Todo el mundo tiene algo que decir.",
-    siteName: "Fun Fun endb",
+    title: "Foco ENB",
+    description: "Tu colegio, tu voz, sin hate. Comparte logros, eventos y cosas positivas.",
+    siteName: "Foco ENB",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Fun Fun endb",
-    description: "Publica, ríete, comenta. Todo el mundo tiene algo que decir.",
+    title: "Foco ENB",
+    description: "Tu colegio, tu voz, sin hate.",
   },
 };
 

@@ -122,15 +122,17 @@
 }
 
 /* =====================================================
-   Fun Fun endb — Estilo brutalista amarillo + negro
+   Foco ENB — Estilo moderno azul + blanco + rosa
    ===================================================== */
 
 :root {
-  --fun-yellow: #ffea00;
-  --fun-yellow-deep: #ffd400;
-  --fun-black: #0a0a0a;
+  --fun-yellow: #2D9CDB;       /* azul cielo (del logo) */
+  --fun-yellow-deep: #2383b8;  /* azul más profundo */
+  --fun-black: #1a1a2e;        /* azul oscuro casi negro */
   --fun-white: #ffffff;
-  --fun-cream: #fffde7;
+  --fun-cream: #f0f8ff;        /* azul muy claro */
+  --fun-pink: #FF8FAB;         /* rosa del logo */
+  --fun-coral: #FF6B6B;        /* coral del logo */
   --fun-shadow: 6px 6px 0 var(--fun-black);
   --fun-shadow-sm: 3px 3px 0 var(--fun-black);
   --fun-border: 3px solid var(--fun-black);
@@ -1517,4 +1519,225 @@
 @media (prefers-reduced-motion: reduce) {
   .fun-hero__smiley { animation: none; }
   .fun-btn, .fun-like-btn, .fun-dislike-btn, .fun-comment-toggle { transition: none; }
+}
+
+/* ====================================================
+   MODAL DE REGLAS (pantalla inicial)
+   ==================================================== */
+.foco-rules-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--fun-yellow);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.foco-rules-modal {
+  background: var(--fun-white);
+  border: var(--fun-border);
+  border-radius: var(--fun-radius);
+  box-shadow: var(--fun-shadow);
+  padding: 24px;
+  max-width: 540px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  animation: foco-modal-in 0.3s ease;
+}
+
+@keyframes foco-modal-in {
+  from { transform: scale(0.95); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+.foco-rules-modal__header {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.foco-rules-modal__logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.foco-rules-modal__title {
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: 32px;
+  margin: 0;
+  color: var(--fun-black);
+}
+
+.foco-rules-modal__subtitle {
+  font-size: 14px;
+  color: #555;
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+
+.foco-rules-modal__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.foco-rule-item {
+  display: flex;
+  gap: 12px;
+  padding: 10px;
+  background: var(--fun-cream);
+  border-radius: var(--fun-radius-sm);
+  border: 2px solid var(--fun-black);
+}
+
+.foco-rule-item__icon {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.foco-rule-item__content {
+  flex: 1;
+}
+
+.foco-rule-item__title {
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: 14px;
+  margin: 0 0 4px;
+  color: var(--fun-black);
+}
+
+.foco-rule-item__desc {
+  font-size: 13px;
+  margin: 0;
+  color: #444;
+  line-height: 1.4;
+}
+
+.foco-rules-modal__check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 10px;
+  background: var(--fun-cream);
+  border: 2px solid var(--fun-black);
+  border-radius: var(--fun-radius-sm);
+}
+
+.foco-rules-modal__check input {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+}
+
+.foco-rules-modal__btn {
+  width: 100%;
+  padding: 14px;
+  background: var(--fun-black);
+  color: var(--fun-white);
+  border: var(--fun-border);
+  border-radius: var(--fun-radius-sm);
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.foco-rules-modal__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.foco-rules-modal__btn:not(:disabled):hover {
+  background: var(--fun-pink);
+  color: var(--fun-white);
+  transform: translateY(-2px);
+}
+
+.foco-rules-modal__footer {
+  font-size: 11px;
+  color: #666;
+  text-align: center;
+  margin: 12px 0 0;
+}
+
+/* ====================================================
+   BADGE DE CATEGORÍA (en cada post)
+   ==================================================== */
+.foco-category-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fun-white);
+  border: 2px solid var(--fun-black);
+}
+
+/* ====================================================
+   BOTÓN REPORTAR
+   ==================================================== */
+.foco-report-btn {
+  font-family: var(--fun-font-head);
+  font-weight: 700;
+  font-size: 11px;
+  background: transparent;
+  border: 2px solid var(--fun-coral);
+  color: var(--fun-coral);
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-transform: uppercase;
+  transition: all 0.12s ease;
+}
+
+.foco-report-btn:hover {
+  background: var(--fun-coral);
+  color: var(--fun-white);
+}
+
+/* Estado pendiente (revisión admin) */
+.foco-status-pending {
+  background: #fef3c7 !important;
+  border-left: 6px solid #f59e0b !important;
+}
+
+.foco-status-rejected {
+  background: #fee2e2 !important;
+  border-left: 6px solid #ef4444 !important;
+  opacity: 0.7;
+}
+
+/* ====================================================
+   RESPONSIVE MODAL
+   ==================================================== */
+@media (max-width: 480px) {
+  .foco-rules-modal {
+    padding: 16px;
+  }
+  .foco-rules-modal__title {
+    font-size: 26px;
+  }
+  .foco-rule-item {
+    padding: 8px;
+  }
+  .foco-rule-item__desc {
+    font-size: 12px;
+  }
 }

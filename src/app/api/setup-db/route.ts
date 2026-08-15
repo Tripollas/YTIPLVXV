@@ -43,15 +43,30 @@ export async function POST(req: NextRequest) {
           "authorId" TEXT NOT NULL,
           "isAdmin" BOOLEAN NOT NULL DEFAULT FALSE,
           content TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'casual',
+          status TEXT NOT NULL DEFAULT 'approved',
+          "modReason" TEXT,
           "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           likes INTEGER NOT NULL DEFAULT 0,
-          dislikes INTEGER NOT NULL DEFAULT 0
+          dislikes INTEGER NOT NULL DEFAULT 0,
+          "reportCount" INTEGER NOT NULL DEFAULT 0
         )
       `
       result.steps.push({ step: 'createPostTable', status: 'OK' })
     } catch (e: any) {
       result.steps.push({ step: 'createPostTable', status: 'FAILED', error: e?.message })
+    }
+
+    // Paso 1b: Agregar columnas nuevas si la tabla ya existía
+    try {
+      await db.$executeRaw`ALTER TABLE "Post" ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'casual'`
+      await db.$executeRaw`ALTER TABLE "Post" ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved'`
+      await db.$executeRaw`ALTER TABLE "Post" ADD COLUMN IF NOT EXISTS "modReason" TEXT`
+      await db.$executeRaw`ALTER TABLE "Post" ADD COLUMN IF NOT EXISTS "reportCount" INTEGER NOT NULL DEFAULT 0`
+      result.steps.push({ step: 'alterPostTable', status: 'OK' })
+    } catch (e: any) {
+      result.steps.push({ step: 'alterPostTable', status: 'FAILED', error: e?.message })
     }
 
     // Paso 2: Crear tabla Comment
@@ -128,17 +143,41 @@ export async function POST(req: NextRequest) {
       result.steps.push({ step: 'createNotificationTable', status: 'FAILED', error: e?.message })
     }
 
+    // Paso 3d: Crear tabla Report (nueva para Foco ENB)
+    try {
+      await db.$executeRaw`
+        CREATE TABLE IF NOT EXISTS "Report" (
+          id TEXT PRIMARY KEY,
+          "postId" TEXT NOT NULL,
+          "reporterId" TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          details TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT "Report_postId_fkey"
+            FOREIGN KEY ("postId") REFERENCES "Post"(id) ON DELETE CASCADE
+        )
+      `
+      result.steps.push({ step: 'createReportTable', status: 'OK' })
+    } catch (e: any) {
+      result.steps.push({ step: 'createReportTable', status: 'FAILED', error: e?.message })
+    }
+
     // Paso 4: Crear índices
     try {
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_createdAt_idx" ON "Post"("createdAt")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_isAdmin_idx" ON "Post"("isAdmin")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_likes_idx" ON "Post"("likes")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_status_idx" ON "Post"("status")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Post_category_idx" ON "Post"("category")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Comment_postId_idx" ON "Comment"("postId")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Comment_createdAt_idx" ON "Comment"("createdAt")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Vote_postId_idx" ON "Vote"("postId")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Announcement_active_idx" ON "Announcement"("active")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Notification_userId_read_idx" ON "Notification"("userId", "read")`
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Notification_createdAt_idx" ON "Notification"("createdAt")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Report_postId_idx" ON "Report"("postId")`
+      await db.$executeRaw`CREATE INDEX IF NOT EXISTS "Report_status_idx" ON "Report"("status")`
       result.steps.push({ step: 'createIndexes', status: 'OK' })
     } catch (e: any) {
       result.steps.push({ step: 'createIndexes', status: 'FAILED', error: e?.message })

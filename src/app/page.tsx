@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState, useCallback } from 'react'
-import { AvailabilityGate } from '@/components/AvailabilityGate'
-import { RedirectMessage } from '@/components/RedirectMessage'
+import { useEffect, useState, useCallback } from 'react'
+import { RulesModal } from '@/components/RulesModal'
 import { BellNotifications, useFeedStatus } from '@/components/BellNotifications'
 import { NewPostsBanner } from '@/components/NewPostsBanner'
-import { SecurityClosed, isSecurityClosed } from '@/components/SecurityClosed'
 import { TurnstileWidget } from '@/components/TurnstileWidget'
+import { SecurityClosed, isSecurityClosed } from '@/components/SecurityClosed'
+import { getCategoryInfo } from '@/lib/ai-moderation'
 
 /* ---------- Tipos ---------- */
 type Comment = {
@@ -25,11 +25,14 @@ type Post = {
   authorId: string
   isAdmin: boolean
   content: string
+  category: string
+  status: string
+  modReason?: string | null
   createdAt: string
   likes: number
   dislikes: number
   comments: Comment[]
-  _count?: { comments: number }
+  reportCount?: number
 }
 
 type Announcement = {
@@ -40,7 +43,7 @@ type Announcement = {
 } | null
 
 type SortOption = 'newest' | 'oldest' | 'most_liked' | 'least_liked' | 'most_commented'
-type FilterOption = 'all' | 'admin' | 'users'
+type FilterOption = 'all' | 'achievement' | 'event' | 'gratitude' | 'tip' | 'poll' | 'casual'
 
 /* ---------- Utilidades ---------- */
 function formatDate(iso: string): string {
@@ -77,10 +80,8 @@ function showToast(msg: string) {
 
 /* ---------- Componente principal ---------- */
 export default function Home() {
-  // Si esta variable de entorno está activa (solo en Vercel),
-  // mostramos la pantalla de redirección en vez del contenido normal.
-  // Netlify NO tiene esta variable → muestra la página normal.
-  const showRedirect = process.env.NEXT_PUBLIC_SHOW_REDIRECT_MESSAGE === 'true'
+  // Cierre por seguridad (mantener mientras dure la transición)
+  const showSecurityClosed = isSecurityClosed()
 
   const [posts, setPosts] = useState<Post[] | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
@@ -88,34 +89,31 @@ export default function Home() {
   const [submitting, setSubmitting] = useState(false)
   const [announcement, setAnnouncement] = useState<Announcement>(null)
 
-  // Filtros
+  // Panel admin con moderación
+  const [pendingPosts, setPendingPosts] = useState<Post[]>([])
+  const [reportedPosts, setReportedPosts] = useState<Post[]>([])
+
   const [sort, setSort] = useState<SortOption>('newest')
   const [filter, setFilter] = useState<FilterOption>('all')
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
 
-  // Formulario de post
   const [author, setAuthor] = useState('')
   const [content, setContent] = useState('')
   const [postTurnstileToken, setPostTurnstileToken] = useState('')
+  const [moderating, setModerating] = useState(false)
 
-  // Panel de admin
   const [adminOpen, setAdminOpen] = useState(false)
   const [adminPwd, setAdminPwd] = useState('')
   const [adminStatus, setAdminStatus] = useState('')
 
-  // Formulario de anuncio (admin)
   const [announText, setAnnounText] = useState('')
   const [announSending, setAnnounSending] = useState(false)
 
-  // Set de posts con comentarios abiertos
   const [openComments, setOpenComments] = useState<Set<string>>(new Set())
 
-  // Feed status (para detectar mensajes nuevos y notificaciones)
   const { newPostsCount, markSeen } = useFeedStatus()
 
-  // Cuando el usuario recarga la página manualmente o crea un post,
-  // reseteamos el contador de mensajes nuevos
   useEffect(() => {
     markSeen()
   }, [markSeen])
@@ -158,16 +156,28 @@ export default function Home() {
     }
   }, [])
 
+  const fetchPending = useCallback(async () => {
+    if (!isAdmin) return
+    try {
+      const res = await fetch('/api/posts?status=pending', { cache: 'no-store' })
+      const data = await res.json()
+      if (res.ok) setPendingPosts(data.posts || [])
+    } catch {}
+  }, [isAdmin])
+
   useEffect(() => {
     fetchPosts()
     fetchAdminStatus()
     fetchAnnouncement()
   }, [fetchPosts, fetchAdminStatus, fetchAnnouncement])
 
-  // Re-fetch cuando cambian los filtros
   useEffect(() => {
     fetchPosts()
   }, [fetchPosts])
+
+  useEffect(() => {
+    if (isAdmin && adminOpen) fetchPending()
+  }, [isAdmin, adminOpen, fetchPending])
 
   /* ---------- Acciones ---------- */
   async function handleCreatePost(e: React.FormEvent) {
@@ -175,13 +185,13 @@ export default function Home() {
     const c = content.trim()
     if (!c) return
 
-    // Si Turnstile está configurado, requerir token
     if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !postTurnstileToken) {
       showToast('Completa la verificación anti-bot primero')
       return
     }
 
     setSubmitting(true)
+    setModerating(true)
     try {
       const res = await fetch('/api/posts', {
         method: 'POST',
@@ -194,13 +204,23 @@ export default function Home() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Error al publicar')
+
+      if (data.moderation === 'approved') {
+        showToast('✅ Publicado')
+      } else if (data.moderation === 'pending') {
+        showToast('⏳ Tu publicación está siendo revisada por el admin')
+      } else if (data.moderation === 'rejected') {
+        showToast('🚫 No se pudo publicar: revisa las reglas')
+      }
+
       setContent('')
-      setPostTurnstileToken('') // reset token después de usarlo
+      setPostTurnstileToken('')
       await fetchPosts()
     } catch (e: any) {
       showToast(e.message || 'No se pudo publicar')
     } finally {
       setSubmitting(false)
+      setModerating(false)
     }
   }
 
@@ -247,11 +267,10 @@ export default function Home() {
   }
 
   async function handleDeletePost(postId: string) {
-    if (!confirm('¿Eliminar esta publicación? Esta acción no se puede deshacer.')) return
+    if (!confirm('¿Eliminar esta publicación?')) return
     try {
       const res = await fetch(`/api/posts/${postId}`, { method: 'DELETE' })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data?.error || 'Error al eliminar')
+      if (!res.ok) throw new Error('Error')
       await fetchPosts()
     } catch (e: any) {
       showToast(e.message || 'No se pudo eliminar')
@@ -264,22 +283,64 @@ export default function Home() {
       const res = await fetch(`/api/posts/${postId}/comments/${commentId}`, {
         method: 'DELETE',
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data?.error || 'Error al eliminar')
+      if (!res.ok) throw new Error('Error')
       await fetchPosts()
     } catch (e: any) {
       showToast(e.message || 'No se pudo eliminar')
     }
   }
 
-  async function handleDeleteAllPosts() {
-    if (
-      !confirm(
-        '¿BORRAR TODAS las publicaciones excepto las del admin y la de más likes?\n\nEsta acción NO se puede deshacer.',
-      )
-    ) {
-      return
+  async function handleReport(postId: string) {
+    const reason = prompt('¿Por qué reportas? (bullying, sexual, hate, threat, otro)')
+    if (!reason) return
+    try {
+      const res = await fetch(`/api/posts/${postId}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reason.trim() }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error || 'Error')
+      showToast('✅ Reporte enviado. El admin lo revisará.')
+    } catch (e: any) {
+      showToast(e.message || 'No se pudo reportar')
     }
+  }
+
+  async function handleApprovePost(postId: string) {
+    try {
+      const res = await fetch(`/api/posts/${postId}/moderate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'approve' }),
+      })
+      if (!res.ok) throw new Error('Error')
+      showToast('✅ Aprobado')
+      await fetchPending()
+      await fetchPosts()
+    } catch {
+      showToast('No se pudo aprobar')
+    }
+  }
+
+  async function handleRejectPost(postId: string) {
+    try {
+      const res = await fetch(`/api/posts/${postId}/moderate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reject' }),
+      })
+      if (!res.ok) throw new Error('Error')
+      showToast('🚫 Rechazado')
+      await fetchPending()
+      await fetchPosts()
+    } catch {
+      showToast('No se pudo rechazar')
+    }
+  }
+
+  async function handleDeleteAllPosts() {
+    if (!confirm('¿BORRAR TODAS las publicaciones excepto las del admin?')) return
     try {
       const res = await fetch('/api/posts/delete-all', {
         method: 'POST',
@@ -287,11 +348,11 @@ export default function Home() {
         body: JSON.stringify({ confirm: 'yes' }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data?.error || 'Error al borrar')
-      showToast(`✅ ${data.message || 'Borrado completo'}`)
+      if (!res.ok) throw new Error(data?.error || 'Error')
+      showToast(`✅ ${data.message || 'Borrado'}`)
       await fetchPosts()
     } catch (e: any) {
-      showToast(e.message || 'No se pudo completar el borrado')
+      showToast(e.message || 'No se pudo borrar')
     }
   }
 
@@ -306,8 +367,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: text }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data?.error || 'Error al crear anuncio')
+      if (!res.ok) throw new Error('Error')
       setAnnounText('')
       await fetchAnnouncement()
       showToast('✅ Anuncio publicado')
@@ -319,14 +379,13 @@ export default function Home() {
   }
 
   async function handleDeleteAnnouncement() {
-    if (!confirm('¿Quitar el anuncio actual?')) return
+    if (!confirm('¿Quitar el anuncio?')) return
     try {
-      const res = await fetch('/api/announcement', { method: 'DELETE' })
-      if (!res.ok) throw new Error('Error al borrar')
+      await fetch('/api/announcement', { method: 'DELETE' })
       await fetchAnnouncement()
       showToast('Anuncio eliminado')
-    } catch (e: any) {
-      showToast(e.message || 'No se pudo eliminar')
+    } catch {
+      showToast('No se pudo eliminar')
     }
   }
 
@@ -344,11 +403,11 @@ export default function Home() {
         return
       }
       setIsAdmin(true)
-      setAdminStatus('Sesión admin activa. Tus publicaciones y comentarios aparecerán primero.')
+      setAdminStatus('Sesión admin activa')
       setAdminPwd('')
       await fetchPosts()
-    } catch (e: any) {
-      setAdminStatus('Error al iniciar sesión')
+    } catch {
+      setAdminStatus('Error')
     }
   }
 
@@ -356,11 +415,9 @@ export default function Home() {
     try {
       await fetch('/api/admin/logout', { method: 'POST' })
       setIsAdmin(false)
-      setAdminStatus('Sesión cerrada.')
+      setAdminStatus('Sesión cerrada')
       await fetchPosts()
-    } catch {
-      setAdminStatus('Error al cerrar sesión')
-    }
+    } catch {}
   }
 
   function toggleComments(postId: string) {
@@ -372,89 +429,46 @@ export default function Home() {
     })
   }
 
-  function handleSearchSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    setSearch(searchInput.trim())
-  }
-
-  function clearSearch() {
-    setSearchInput('')
-    setSearch('')
-  }
-
   async function handleShare(postId: string) {
     const url = `${window.location.origin}/post/${postId}`
     try {
       if (navigator.share) {
-        // API de compartir nativa (móvil)
-        await navigator.share({
-          title: 'Fun Fun endb',
-          text: 'Mira esta publicación en Fun Fun endb',
-          url,
-        })
+        await navigator.share({ title: 'Foco ENB', url })
       } else {
-        // Fallback: copiar al portapapeles
         await navigator.clipboard.writeText(url)
-        showToast('✅ Link copiado al portapapeles')
+        showToast('✅ Link copiado')
       }
     } catch {
-      // Si el usuario cancela el diálogo de compartir, no mostramos error
-      // pero sí mostramos el link copiado como fallback
       try {
         await navigator.clipboard.writeText(url)
-        showToast('✅ Link copiado al portapapeles')
+        showToast('✅ Link copiado')
       } catch {
-        showToast('No se pudo copiar el link')
+        showToast('No se pudo copiar')
       }
     }
   }
 
   /* ---------- Render ---------- */
-
-  // CIERRE POR SEGURIDAD: tiene prioridad sobre todo lo demás.
-  // Para reabrir: cambiar SECURITY_CLOSED a false en SecurityClosed.tsx
-  if (isSecurityClosed()) {
+  if (showSecurityClosed) {
     return <SecurityClosed />
   }
 
-  // MODO REDIRECCIÓN (solo Vercel): muestra pantalla de "Upss..."
-  // El contenido normal sigue disponible para Netlify.
-  if (showRedirect) {
-    return <RedirectMessage />
-  }
-
   return (
-    <AvailabilityGate>
-      {/* Campana de notificaciones (esquina superior derecha) */}
+    <RulesModal>
       <BellNotifications />
-
-      {/* Banner de mensajes nuevos (arriba al centro, solo si hay) */}
-      <NewPostsBanner
-        count={newPostsCount}
-        onReload={() => window.location.reload()}
-      />
+      <NewPostsBanner count={newPostsCount} onReload={() => window.location.reload()} />
 
       <div className="fun-body">
-        {/* HERO / BANNER */}
+        {/* HERO */}
         <header className="fun-hero" role="banner">
           <div className="fun-hero__smiley" aria-hidden="true">
-            <svg viewBox="0 0 120 120" width="100%" height="100%" focusable="false">
-              <circle cx="42" cy="46" r="10" />
-              <circle cx="78" cy="46" r="10" />
-              <path
-                d="M32 70 Q60 100 88 70"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="12"
-                strokeLinecap="round"
-              />
-            </svg>
+            <img src="/logo.png" alt="Foco ENB" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </div>
           <h1 className="fun-hero__title">
-            Fun Fun <span>endb</span>
+            Foco <span>ENB</span>
           </h1>
           <p className="fun-hero__subtitle">
-            Publica, ríete, comenta. Todo el mundo tiene algo que decir.
+            Tu colegio, tu voz, sin hate. Comparte logros, eventos y cosas positivas.
           </p>
           <button
             className="fun-btn fun-btn--ghost"
@@ -465,12 +479,12 @@ export default function Home() {
           </button>
         </header>
 
-        {/* ANUNCIO DEL ADMIN (banner grande) */}
+        {/* ANUNCIO */}
         {announcement && (
           <div className="fun-announcement" role="status">
             <div className="fun-announcement__icon" aria-hidden="true">📢</div>
             <div className="fun-announcement__content">
-              <div className="fun-announcement__label">Anuncio del admin</div>
+              <div className="fun-announcement__label">Anuncio</div>
               <p className="fun-announcement__text">{announcement.content}</p>
             </div>
             {isAdmin && (
@@ -479,55 +493,73 @@ export default function Home() {
                 type="button"
                 onClick={handleDeleteAnnouncement}
                 aria-label="Quitar anuncio"
-              >
-                ✕
-              </button>
+              >✕</button>
             )}
           </div>
         )}
 
-        {/* PANEL DE ADMIN */}
+        {/* PANEL ADMIN */}
         {adminOpen && (
           <section className="fun-admin-panel" aria-labelledby="adminPanelTitle">
-            <h2 id="adminPanelTitle" className="fun-admin-panel__title">
-              Panel del admin
-            </h2>
+            <h2 id="adminPanelTitle" className="fun-admin-panel__title">Panel de admin</h2>
 
             {!isAdmin ? (
               <div className="fun-admin-panel__row">
                 <input
                   type="password"
                   className="fun-input"
-                  placeholder="Contraseña de admin"
-                  autoComplete="current-password"
+                  placeholder="Contraseña"
                   value={adminPwd}
                   onChange={(e) => setAdminPwd(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleAdminLogin()
-                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAdminLogin()}
                 />
-                <button className="fun-btn fun-btn--black" type="button" onClick={handleAdminLogin}>
-                  Entrar
-                </button>
+                <button className="fun-btn fun-btn--black" type="button" onClick={handleAdminLogin}>Entrar</button>
               </div>
             ) : (
               <>
                 <div className="fun-admin-panel__row">
                   <span style={{ fontWeight: 700 }}>🛡️ Sesión admin activa</span>
-                  <button className="fun-btn fun-btn--ghost" type="button" onClick={handleAdminLogout}>
-                    Cerrar sesión
-                  </button>
+                  <button className="fun-btn fun-btn--ghost" type="button" onClick={handleAdminLogout}>Salir</button>
                 </div>
+
+                {/* Bandeja de moderación */}
+                {pendingPosts.length > 0 && (
+                  <div className="fun-admin-panel__section">
+                    <label className="fun-admin-panel__label">
+                      ⏳ Pendientes de revisión ({pendingPosts.length}):
+                    </label>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                      {pendingPosts.map((p) => (
+                        <div key={p.id} style={{ background: '#fffde7', padding: 8, borderRadius: 6, border: '2px solid #f59e0b' }}>
+                          <div style={{ fontSize: 12, fontWeight: 700 }}>{p.author}</div>
+                          <div style={{ fontSize: 13, margin: '4px 0' }}>{p.content}</div>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              className="fun-btn fun-btn--black fun-btn--small"
+                              type="button"
+                              onClick={() => handleApprovePost(p.id)}
+                            >✓ Aprobar</button>
+                            <button
+                              className="fun-btn fun-btn--danger fun-btn--small"
+                              type="button"
+                              onClick={() => handleRejectPost(p.id)}
+                            >✕ Rechazar</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Crear anuncio */}
                 <form className="fun-admin-panel__section" onSubmit={handleCreateAnnouncement}>
-                  <label className="fun-admin-panel__label">📢 Crear anuncio (banner grande):</label>
+                  <label className="fun-admin-panel__label">📢 Crear anuncio:</label>
                   <div className="fun-admin-panel__row">
                     <input
                       className="fun-input"
                       type="text"
                       maxLength={500}
-                      placeholder="Escribe el anuncio que verán todos..."
+                      placeholder="Escribe el anuncio..."
                       value={announText}
                       onChange={(e) => setAnnounText(e.target.value)}
                       required
@@ -536,13 +568,11 @@ export default function Home() {
                       className="fun-btn fun-btn--black"
                       type="submit"
                       disabled={announSending || !announText.trim()}
-                    >
-                      {announSending ? '...' : 'Publicar'}
-                    </button>
+                    >{announSending ? '...' : 'Publicar'}</button>
                   </div>
                 </form>
 
-                {/* Borrar todas las publicaciones */}
+                {/* Borrado masivo */}
                 <div className="fun-admin-panel__section">
                   <label className="fun-admin-panel__label">⚠️ Borrado masivo:</label>
                   <div className="fun-admin-panel__row">
@@ -550,21 +580,14 @@ export default function Home() {
                       className="fun-btn fun-btn--danger"
                       type="button"
                       onClick={handleDeleteAllPosts}
-                    >
-                      🗑 Borrar todas las publicaciones
-                    </button>
-                    <span style={{ fontSize: 12, opacity: 0.8 }}>
-                      Conserva las del admin y la de más likes
-                    </span>
+                    >🗑 Borrar todas las publicaciones</button>
                   </div>
                 </div>
               </>
             )}
 
             {adminStatus && (
-              <p className="fun-admin-panel__status" role="status" aria-live="polite">
-                {adminStatus}
-              </p>
+              <p className="fun-admin-panel__status" role="status">{adminStatus}</p>
             )}
           </section>
         )}
@@ -572,21 +595,19 @@ export default function Home() {
         <main className="fun-container">
           <section className="fun-section" aria-labelledby="funacionTitle">
             <div className="fun-section__header">
-              <h2 id="funacionTitle" className="fun-section__title">
-                Funacion
-              </h2>
+              <h2 id="funacionTitle" className="fun-section__title">Publicaciones</h2>
               <span className="fun-section__count">
-                {posts ? `${posts.length} ${posts.length === 1 ? 'publicación' : 'publicaciones'}` : '...'}
+                {posts ? `${posts.length} ${posts.length === 1 ? 'post' : 'posts'}` : '...'}
               </span>
             </div>
 
             {/* Formulario */}
-            <form className="fun-post-form" aria-label="Crear nueva publicación" onSubmit={handleCreatePost}>
+            <form className="fun-post-form" onSubmit={handleCreatePost}>
               <input
                 className="fun-input"
                 type="text"
                 maxLength={40}
-                placeholder="Tu nombre (opcional — si lo dejas vacío, te pondremos uno anónimo)"
+                placeholder="Tu nombre (opcional — si lo dejas vacío, te ponemos uno anónimo)"
                 value={author}
                 onChange={(e) => setAuthor(e.target.value)}
               />
@@ -594,7 +615,7 @@ export default function Home() {
                 className="fun-input fun-input--textarea"
                 rows={2}
                 maxLength={280}
-                placeholder="¿Qué quieres contar?"
+                placeholder="¿Qué quieres compartir? (logros, eventos, agradecimientos, tips...)"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 required
@@ -605,11 +626,14 @@ export default function Home() {
                 type="submit"
                 disabled={submitting || !content.trim() || (!!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !postTurnstileToken)}
               >
-                {submitting ? 'Publicando...' : 'Publicar'}
+                {moderating ? '🤖 Revisando con IA...' : submitting ? 'Publicando...' : 'Publicar'}
               </button>
+              <p style={{ fontSize: 11, color: '#666', margin: '4px 0 0', textAlign: 'center' }}>
+                🤖 Tu post pasa por moderación automática con IA antes de publicarse
+              </p>
             </form>
 
-            {/* SISTEMA DE FILTROS */}
+            {/* Filtros */}
             <div className="fun-filters">
               <div className="fun-filters__row">
                 <label className="fun-filters__label">Ordenar:</label>
@@ -618,8 +642,8 @@ export default function Home() {
                   value={sort}
                   onChange={(e) => setSort(e.target.value as SortOption)}
                 >
-                  <option value="newest">🆕 Más recientes primero</option>
-                  <option value="oldest">📜 Más antiguos primero</option>
+                  <option value="newest">🆕 Más recientes</option>
+                  <option value="oldest">📜 Más antiguos</option>
                   <option value="most_liked">🔥 Más gustados</option>
                   <option value="least_liked">👎 Menos gustados</option>
                   <option value="most_commented">💬 Más comentados</option>
@@ -627,51 +651,57 @@ export default function Home() {
               </div>
 
               <div className="fun-filters__row">
-                <label className="fun-filters__label">Mostrar:</label>
+                <label className="fun-filters__label">Categoría:</label>
                 <select
                   className="fun-select"
                   value={filter}
                   onChange={(e) => setFilter(e.target.value as FilterOption)}
                 >
                   <option value="all">📋 Todas</option>
-                  <option value="admin">🛡️ Solo admin</option>
-                  <option value="users">👤 Solo usuarios</option>
+                  <option value="achievement">🏆 Logros</option>
+                  <option value="event">📅 Eventos</option>
+                  <option value="gratitude">🙏 Agradecimientos</option>
+                  <option value="tip">💡 Tips</option>
+                  <option value="poll">🗳️ Encuestas</option>
+                  <option value="casual">💬 Casual</option>
                 </select>
               </div>
 
-              <form className="fun-filters__search" onSubmit={handleSearchSubmit}>
+              <form
+                className="fun-filters__search"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  setSearch(searchInput.trim())
+                }}
+              >
                 <input
                   className="fun-input fun-filters__search-input"
                   type="text"
                   maxLength={100}
-                  placeholder="🔎 Buscar en publicaciones..."
+                  placeholder="🔎 Buscar..."
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                 />
                 <button className="fun-btn fun-btn--black fun-btn--small" type="submit">Buscar</button>
                 {search && (
-                  <button className="fun-btn fun-btn--ghost fun-btn--small" type="button" onClick={clearSearch}>
-                    ✕ Limpiar
-                  </button>
+                  <button
+                    className="fun-btn fun-btn--ghost fun-btn--small"
+                    type="button"
+                    onClick={() => {
+                      setSearchInput('')
+                      setSearch('')
+                    }}
+                  >✕</button>
                 )}
               </form>
             </div>
 
-            {/* Estado de búsqueda activa */}
-            {search && (
-              <p className="fun-search-active">
-                Mostrando resultados para: <strong>"{search}"</strong>
-              </p>
-            )}
-
-            {/* Lista de publicaciones */}
+            {/* Lista */}
             {loading ? (
               <div className="fun-loading">Cargando publicaciones</div>
             ) : posts && posts.length === 0 ? (
               <p className="fun-empty-state">
-                {search
-                  ? 'No se encontraron publicaciones con esa búsqueda.'
-                  : 'No hay publicaciones todavía. ¡Sé el primero en Funar!'}
+                {search ? 'No se encontraron publicaciones.' : 'Aún no hay publicaciones. ¡Sé el primero en compartir algo positivo!'}
               </p>
             ) : (
               <div className="fun-post-list" aria-live="polite">
@@ -687,6 +717,7 @@ export default function Home() {
                     onDeletePost={() => handleDeletePost(post.id)}
                     onDeleteComment={(cid) => handleDeleteComment(post.id, cid)}
                     onShare={() => handleShare(post.id)}
+                    onReport={() => handleReport(post.id)}
                   />
                 ))}
               </div>
@@ -695,14 +726,14 @@ export default function Home() {
         </main>
 
         <footer className="fun-footer">
-          <p>© {new Date().getFullYear()} Fun Fun endb · Hecho con cariño amarillo.</p>
+          <p>© {new Date().getFullYear()} Foco ENB · Comunidad escolar sin hate</p>
         </footer>
       </div>
-    </AvailabilityGate>
+    </RulesModal>
   )
 }
 
-/* ---------- Tarjeta de publicación ---------- */
+/* ---------- PostCard ---------- */
 function PostCard({
   post,
   isAdmin,
@@ -713,6 +744,7 @@ function PostCard({
   onDeletePost,
   onDeleteComment,
   onShare,
+  onReport,
 }: {
   post: Post
   isAdmin: boolean
@@ -723,18 +755,20 @@ function PostCard({
   onDeletePost: () => void
   onDeleteComment: (commentId: string) => void
   onShare: () => void
+  onReport: () => void
 }) {
   const [commentName, setCommentName] = useState('')
   const [commentText, setCommentText] = useState('')
   const [sending, setSending] = useState(false)
   const [commentTurnstileToken, setCommentTurnstileToken] = useState('')
 
+  const catInfo = getCategoryInfo(post.category)
+
   async function submitComment(e: React.FormEvent) {
     e.preventDefault()
     if (!commentText.trim()) return
-    // Si Turnstile está configurado, requerir token
     if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !commentTurnstileToken) {
-      showToast('Completa la verificación anti-bot primero')
+      showToast('Completa la verificación anti-bot')
       return
     }
     setSending(true)
@@ -747,11 +781,18 @@ function PostCard({
   return (
     <article className={`fun-post${post.isAdmin ? ' fun-post--admin' : ''}`} data-id={post.id}>
       <header className="fun-post__head">
-        <div className="fun-post__avatar" aria-hidden="true">
+        <div className="fun-post__avatar" aria-hidden="true" style={{ background: catInfo.color }}>
           {initials(post.author)}
         </div>
         <span className="fun-post__author">{post.author}</span>
         {post.isAdmin && <span className="fun-post__badge">ADMIN</span>}
+        <span
+          className="foco-category-badge"
+          style={{ background: catInfo.color }}
+          title={`Categoría: ${catInfo.label}`}
+        >
+          {catInfo.emoji} {catInfo.label}
+        </span>
         <time className="fun-post__date" dateTime={post.createdAt}>
           {formatDate(post.createdAt)}
         </time>
@@ -760,50 +801,19 @@ function PostCard({
       <div className="fun-post__body">{post.content}</div>
 
       <div className="fun-post__actions">
-        <button
-          type="button"
-          className="fun-like-btn"
-          aria-label="Me gusta"
-          onClick={() => onVote('like')}
-        >
-          <span aria-hidden="true">👍</span>
-          <span>{post.likes}</span>
+        <button type="button" className="fun-like-btn" onClick={() => onVote('like')}>
+          <span aria-hidden="true">👍</span><span>{post.likes}</span>
         </button>
-        <button
-          type="button"
-          className="fun-dislike-btn"
-          aria-label="No me gusta"
-          onClick={() => onVote('dislike')}
-        >
-          <span aria-hidden="true">👎</span>
-          <span>{post.dislikes}</span>
+        <button type="button" className="fun-dislike-btn" onClick={() => onVote('dislike')}>
+          <span aria-hidden="true">👎</span><span>{post.dislikes}</span>
         </button>
-        <button
-          type="button"
-          className="fun-comment-toggle"
-          onClick={onToggleComments}
-          aria-expanded={commentsOpen}
-        >
-          💬 {post.comments.length} comentario{post.comments.length === 1 ? '' : 's'}
+        <button type="button" className="fun-comment-toggle" onClick={onToggleComments} aria-expanded={commentsOpen}>
+          💬 {post.comments.length}
         </button>
-        <button
-          type="button"
-          className="fun-share-btn"
-          onClick={() => onShare()}
-          aria-label="Compartir publicación"
-          title="Copiar link directo a este post"
-        >
-          📨 Compartir
-        </button>
+        <button type="button" className="fun-share-btn" onClick={onShare}>📨</button>
+        <button type="button" className="foco-report-btn" onClick={onReport} title="Reportar">🚩</button>
         {isAdmin && (
-          <button
-            type="button"
-            className="fun-post__delete"
-            onClick={onDeletePost}
-            aria-label="Eliminar publicación"
-          >
-            🗑 Borrar
-          </button>
+          <button type="button" className="fun-post__delete" onClick={onDeletePost}>🗑</button>
         )}
       </div>
 
@@ -811,33 +821,18 @@ function PostCard({
         <div className="fun-comments fun-comments--open">
           <div className="fun-comments__list">
             {post.comments.length === 0 ? (
-              <p style={{ fontSize: 13, color: '#555', margin: 0 }}>
-                Aún no hay comentarios. ¡Sé el primero!
-              </p>
+              <p style={{ fontSize: 13, color: '#555', margin: 0 }}>Sin comentarios. ¡Sé el primero!</p>
             ) : (
               post.comments.map((c) => (
-                <article
-                  key={c.id}
-                  className="fun-comment"
-                  data-admin={c.isAdmin ? 'true' : 'false'}
-                >
+                <article key={c.id} className="fun-comment" data-admin={c.isAdmin ? 'true' : 'false'}>
                   <header className="fun-comment__head">
                     <span className="fun-comment__author">{c.author}</span>
                     {c.isAdmin && <span className="fun-comment__badge">ADMIN</span>}
-                    <time className="fun-comment__date" dateTime={c.createdAt}>
-                      {formatDate(c.createdAt)}
-                    </time>
+                    <time className="fun-comment__date" dateTime={c.createdAt}>{formatDate(c.createdAt)}</time>
                   </header>
                   <p className="fun-comment__text">{c.content}</p>
                   {isAdmin && (
-                    <button
-                      type="button"
-                      className="fun-comment__delete"
-                      onClick={() => onDeleteComment(c.id)}
-                      aria-label="Eliminar comentario"
-                    >
-                      ✕
-                    </button>
+                    <button type="button" className="fun-comment__delete" onClick={() => onDeleteComment(c.id)}>✕</button>
                   )}
                 </article>
               ))
@@ -858,7 +853,7 @@ function PostCard({
               className="fun-input fun-input--textarea"
               rows={2}
               maxLength={280}
-              placeholder="Escribe un comentario..."
+              placeholder="Comentario..."
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               required
@@ -868,9 +863,7 @@ function PostCard({
               className="fun-btn fun-btn--black fun-btn--small"
               type="submit"
               disabled={sending || (!!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && !commentTurnstileToken)}
-            >
-              {sending ? 'Enviando...' : 'Comentar'}
-            </button>
+            >{sending ? '...' : 'Comentar'}</button>
           </form>
         </div>
       )}
