@@ -22,3 +22,8 @@
     public static int d(...);
     public static int i(...);
 }
+
+# security-crypto (Tink) referencia anotaciones de compile-time que no están en
+# el classpath de R8; son inofensivas en runtime.
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
