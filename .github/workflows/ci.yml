@@ -94,6 +94,11 @@ jobs:
           name: funfun-apk
           path: android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+          retention-days: 7
+        # La cuota de almacenamiento de artifacts es por cuenta; si está llena
+        # (se recalcula cada 6-12 h) el build ya está validado y no debe
+        # ponerse en rojo por el empaquetado del artifact.
+        continue-on-error: true
 
   protocol:
     name: Protocolo (validación protoc)
