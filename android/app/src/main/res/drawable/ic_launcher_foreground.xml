@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Smiley brutalista de FUN FUN como icono de lanzamiento -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- cara amarilla con borde negro grueso -->
+    <path
+        android:fillColor="#FFDE00"
+        android:strokeColor="#000000"
+        android:strokeWidth="5"
+        android:pathData="M54,54 m-29,0 a29,29 0 1,1 58,0 a29,29 0 1,1 -58,0" />
+
+    <!-- ojos -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M43,46 m-4.5,0 a4.5,4.5 0 1,1 9,0 a4.5,4.5 0 1,1 -9,0" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M65,46 m-4.5,0 a4.5,4.5 0 1,1 9,0 a4.5,4.5 0 1,1 -9,0" />
+
+    <!-- sonrisa -->
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M41,60 Q54,72 67,60" />
+</vector>
