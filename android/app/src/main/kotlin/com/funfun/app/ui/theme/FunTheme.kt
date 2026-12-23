@@ -3,11 +3,12 @@ package com.funfun.app.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** FUN DESIGN R1 — paleta neobrutalista. */
@@ -90,11 +91,12 @@ fun FunTheme(content: @Composable () -> Unit) {
         ),
         typography = FunTypography,
         shapes = Shapes(
-            extraSmall = RectangleShape,
-            small = RectangleShape,
-            medium = RectangleShape,
-            large = RectangleShape,
-            extraLarge = RectangleShape,
+            // material3 exige CornerBasedShape: radio 0 = esquinas cuadradas brutalistas.
+            extraSmall = RoundedCornerShape(0.dp),
+            small = RoundedCornerShape(0.dp),
+            medium = RoundedCornerShape(0.dp),
+            large = RoundedCornerShape(0.dp),
+            extraLarge = RoundedCornerShape(0.dp),
         ),
         content = content,
     )
