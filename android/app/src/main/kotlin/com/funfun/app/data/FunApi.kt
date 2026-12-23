@@ -38,7 +38,11 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Error de la API con el código lógico del servidor (p. ej. rate_limited). */
-class ApiException(val code: String, val httpStatus: Int, message: String) : IOException(message)
+class ApiException(val code: String, val httpStatus: Int, detail: String) :
+    IOException(detail) {
+    // Throwable.message es String?: se redeclara no nula para los mensajes amables.
+    override val message: String = detail
+}
 
 /**
  * Cliente de FUN FUN: Protocol Buffers binario sobre HTTPS.
