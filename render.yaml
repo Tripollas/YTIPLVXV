@@ -1,0 +1,28 @@
+# FUN FUN v0.1 — Blueprint de Render (configuración; NO realiza ningún despliegue por sí sola).
+# El propietario debe crear el servicio desde el panel de Render: New + → Blueprint → este repositorio.
+services:
+  - type: web
+    name: funfun-server
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: funfun-db
+          property: connectionString
+      - key: SECRET_PEPPER
+        generateValue: true
+      - key: ADMIN_TOKEN
+        sync: false # el propietario lo define manualmente; no hay contraseñas por defecto
+      - key: RUST_LOG
+        value: funfun_server=info,tower_http=info
+
+databases:
+  - name: funfun-db
+    plan: free
+    databaseName: funfun
+    user: funfun

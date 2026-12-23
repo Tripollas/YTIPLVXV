@@ -1,0 +1,41 @@
+# PROGRESS.md — Estado de FUN FUN v0.1
+
+Última actualización: al cierre de la reconstrucción v0.1 (Foundation).
+
+## Implementado (código real en main)
+
+- [x] Respaldo de la implementación legacy en `backup/legacy-funfun`.
+- [x] Borrado versionado de `main` sin reutilizar código ni arquitectura anterior.
+- [x] `protocol/fun.proto` compartido (identidad, posts, comentarios, votos, social, presencia, WS, admin).
+- [x] Esquema PostgreSQL completo con 3 migraciones versionadas (10 tablas, restricciones, índices, FKs).
+- [x] Servidor Rust + Axum + SQLx: identidad anónima, sesiones, publicaciones, comentarios, votos transaccionales, reportes, bloqueos, moderación admin, presencia, WebSocket, rate limiting, idempotencia, health checks, apagado controlado, logs sin datos sensibles.
+- [x] Dockerfile multi-stage + `render.yaml` para Render.
+- [x] App Android nativa (Kotlin + Compose, minSdk 26): tema brutalista, banner, compositor, feed con pull-to-refresh y paginación, votos optimistas con reversión, comentarios expandibles con respuestas, reportes/bloqueos/edición/eliminación/compartir, ajustes (háptica + nombre), smiley Canvas animado (parpadeo, mirada, ánimos), Room cache offline, DataStore, Keystore, R8 en release, icono adaptativo brutalista.
+- [x] GitHub Actions: Rust (fmt, clippy, build, tests con PostgreSQL), Android (build, unit tests, lint, APK debug+release como artifacts), validación protoc.
+- [x] Documentación: arquitectura, seguridad/threat model, API, despliegue, pruebas, normas, privacidad.
+
+## Verificación
+
+- [x] Revisión manual de coherencia proto ↔ servidor ↔ app.
+- [ ] **CI pendiente de primera ejecución** (el sandbox no tiene Rust/protoc/PostgreSQL/Android SDK). La primera ejecución de GitHub Actions validará compilación y tests reales. Los tests no se han inventado: ver `docs/TESTING.md`.
+
+## Pendiente / decisiones documentadas (v0.2+)
+
+1. Play Integrity API para distribución por Google Play.
+2. Certificate pinning con mecanismo de rotación/recuperación.
+3. Rate limiting distribuido (Redis) si hay múltiples instancias.
+4. Panel de moderación con cuentas de moderador (hoy: ADMIN_TOKEN).
+5. Borrado físico/anonimización de identidades eliminadas con job periódico.
+6. Contador de identidades activas junto al de conectados.
+7. Edición de nombre con cuota (p. ej. 1 cambio cada 30 días).
+8. Deep link completo `funfun://post/{id}` con resaltado del post destino
+   (hoy el intent está declarado y se comparte la referencia, pero la app
+   abre el feed normal sin navegar al post concreto).
+9. Caché Room de comentarios (hoy solo posts).
+10. Compresión/batching de frames WS para feed en vivo.
+
+## Notas de entorno de desarrollo
+
+- El sandbox de desarrollo no ejecutó compilaciones (sin toolchains). Todo lo
+  compilable/testeable está cableado a CI para que la verificación sea real,
+  automática y reproducible.
