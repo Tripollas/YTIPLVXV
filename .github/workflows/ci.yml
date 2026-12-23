@@ -59,7 +59,7 @@ jobs:
         run: cargo test
 
   android:
-    name: Android (build, test, lint, APK)
+    name: Android (build, test, lint, APK firmado)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,14 +85,38 @@ jobs:
       - name: Compilar, testear y lint
         run: gradle -p android :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
 
-      - name: Compilar release con R8
+      # Firma de release: el signingConfig de android/app/build.gradle.kts
+      # lee estas variables vía System.getenv(). El keystore vive SOLO en
+      # GitHub Actions secrets, nunca en el repositorio.
+      - name: Compilar release firmada con R8
+        env:
+          FUNFUN_KEYSTORE_BASE64: ${{ secrets.FUNFUN_KEYSTORE_BASE64 }}
+          FUNFUN_KEYSTORE_PASSWORD: ${{ secrets.FUNFUN_KEYSTORE_PASSWORD }}
+          FUNFUN_KEY_ALIAS: ${{ secrets.FUNFUN_KEY_ALIAS }}
+          FUNFUN_KEY_PASSWORD: ${{ secrets.FUNFUN_KEY_PASSWORD }}
         run: gradle -p android :app:assembleRelease --stacktrace
 
-      - name: Subir APKs como artifact
+      # Si el APK no estuviera firmado, apksigner falla y la CI se pone roja
+      # en vez de publicar un APK que Android rechazaría al instalar.
+      - name: Verificar firma del APK release
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n1)
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          "$APKSIGNER" verify --print-certs "$APK"
+          echo "APK firmado correctamente: $APK"
+
+      - name: Empaquetar APK con nombre instalable
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts | head -n1)
+          mkdir -p android/app/build/dist
+          cp android/app/build/outputs/apk/release/*.apk "android/app/build/dist/FUNFUN-v${VERSION}-release.apk"
+          ls -la android/app/build/dist/
+
+      - name: Subir APK firmado como artifact
         uses: actions/upload-artifact@v4
         with:
-          name: funfun-apk
-          path: android/app/build/outputs/apk/**/*.apk
+          name: FUNFUN-APK
+          path: android/app/build/dist/*.apk
           if-no-files-found: error
           retention-days: 7
         # La cuota de almacenamiento de artifacts es por cuenta; si está llena
