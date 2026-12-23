@@ -11,7 +11,10 @@ pub fn clean_text(raw: &str, max_chars: usize) -> FunResult<String> {
     if text.is_empty() {
         return Err(FunError::BadRequest("el contenido está vacío".to_string()));
     }
-    if text.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
+    if text
+        .chars()
+        .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
         return Err(FunError::BadRequest(
             "el contenido tiene caracteres no válidos".to_string(),
         ));
@@ -45,22 +48,30 @@ pub fn validate_display_name(raw: &str) -> FunResult<String> {
             "el nombre debe tener entre 3 y 24 caracteres".to_string(),
         ));
     }
-    if !name.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '_') {
+    if !name
+        .chars()
+        .all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '_')
+    {
         return Err(FunError::BadRequest(
             "el nombre solo admite letras, números, espacios y guiones".to_string(),
         ));
     }
     if name.chars().all(|c| c.is_numeric()) {
-        return Err(FunError::BadRequest("el nombre no puede ser solo números".to_string()));
+        return Err(FunError::BadRequest(
+            "el nombre no puede ser solo números".to_string(),
+        ));
     }
     if !crate::names::is_clean_custom_name(&name) {
-        return Err(FunError::BadRequest("ese nombre no está permitido".to_string()));
+        return Err(FunError::BadRequest(
+            "ese nombre no está permitido".to_string(),
+        ));
     }
     Ok(name)
 }
 
 pub fn parse_uuid(raw: &str) -> FunResult<Uuid> {
-    Uuid::parse_str(raw.trim()).map_err(|_| FunError::BadRequest("identificador no válido".to_string()))
+    Uuid::parse_str(raw.trim())
+        .map_err(|_| FunError::BadRequest("identificador no válido".to_string()))
 }
 
 /// Cursor opaco de paginación: "<microsegundos_unix>:<uuid>".

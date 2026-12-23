@@ -9,7 +9,7 @@ use crate::validation::parse_uuid;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use prost::Message as _;
+use axum::response::Response;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -21,7 +21,11 @@ pub async fn report(
 ) -> FunResult<Response> {
     let user: AuthUser = auth::authenticate(&state, &headers).await?;
 
-    if !state.0.limiter.check(&format!("report:{}", user.id), 10, Duration::from_secs(3600)) {
+    if !state.0.limiter.check(
+        &format!("report:{}", user.id),
+        10,
+        Duration::from_secs(3600),
+    ) {
         return Err(FunError::TooManyRequests(
             "demasiados reportes; espera un rato".to_string(),
         ));
@@ -29,34 +33,42 @@ pub async fn report(
 
     let req = decode::<ReportRequest>(body).await?;
     if req.reason < 1 || req.reason > 5 {
-        return Err(FunError::BadRequest("motivo de reporte no válido".to_string()));
+        return Err(FunError::BadRequest(
+            "motivo de reporte no válido".to_string(),
+        ));
     }
     let target_id = parse_uuid(&req.target_id)?;
 
     match req.target_type() {
-        TargetType::TargetTypePost => {
-            let alive: Option<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL",
-            )
-            .bind(target_id)
-            .fetch_optional(&state.0.pool)
-            .await?;
+        TargetType::Post => {
+            let alive: Option<Uuid> =
+                sqlx::query_scalar("SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL")
+                    .bind(target_id)
+                    .fetch_optional(&state.0.pool)
+                    .await?;
             if alive.is_none() {
                 return Err(FunError::NotFound);
             }
             insert_report(&state, user.id, "post", Some(target_id), None, req.reason).await?;
         }
-        TargetType::TargetTypeComment => {
-            let alive: Option<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM comments WHERE id = $1 AND deleted_at IS NULL",
-            )
-            .bind(target_id)
-            .fetch_optional(&state.0.pool)
-            .await?;
+        TargetType::Comment => {
+            let alive: Option<Uuid> =
+                sqlx::query_scalar("SELECT id FROM comments WHERE id = $1 AND deleted_at IS NULL")
+                    .bind(target_id)
+                    .fetch_optional(&state.0.pool)
+                    .await?;
             if alive.is_none() {
                 return Err(FunError::NotFound);
             }
-            insert_report(&state, user.id, "comment", None, Some(target_id), req.reason).await?;
+            insert_report(
+                &state,
+                user.id,
+                "comment",
+                None,
+                Some(target_id),
+                req.reason,
+            )
+            .await?;
         }
         _ => {
             return Err(FunError::BadRequest(
@@ -106,7 +118,9 @@ pub async fn block(
     let req = decode::<BlockRequest>(body).await?;
     let target = parse_uuid(&req.user_id)?;
     if target == user.id {
-        return Err(FunError::BadRequest("no puedes bloquearte a ti mismo".to_string()));
+        return Err(FunError::BadRequest(
+            "no puedes bloquearte a ti mismo".to_string(),
+        ));
     }
 
     let exists: Option<Uuid> =
@@ -118,11 +132,13 @@ pub async fn block(
         return Err(FunError::NotFound);
     }
 
-    sqlx::query("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-        .bind(user.id)
-        .bind(target)
-        .execute(&state.0.pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(user.id)
+    .bind(target)
+    .execute(&state.0.pool)
+    .await?;
 
     Ok(encode(&Empty {}))
 }

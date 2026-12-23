@@ -7,11 +7,11 @@
 
 use funfun_server::axum;
 use funfun_server::config::Config;
-use funfun_server::proto::*;
 use funfun_server::prost::Message;
+use funfun_server::proto::*;
 use funfun_server::routes;
-use funfun_server::state::AppState;
 use funfun_server::sqlx;
+use funfun_server::state::AppState;
 use std::net::SocketAddr;
 
 static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -74,9 +74,12 @@ async fn spawn_app(clean: bool) -> (String, sqlx::PgPool) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
     (format!("http://{addr}"), pool)
 }
@@ -103,7 +106,12 @@ async fn create_identity(base: &str) -> IdentityResponse {
         .send()
         .await
         .expect("petición de identidad");
-    assert_eq!(resp.status().as_u16(), 200, "crear identidad: {}", resp.status());
+    assert_eq!(
+        resp.status().as_u16(),
+        200,
+        "crear identidad: {}",
+        resp.status()
+    );
     pb::<IdentityResponse>(resp).await
 }
 
@@ -126,7 +134,9 @@ async fn post_pb<T: Message + Default, R: Message + Default>(
 }
 
 async fn get_resp(base: &str, path: &str, token: Option<&str>) -> reqwest::Response {
-    let mut req = client().get(format!("{base}{path}")).header("X-Fun-Protocol", "1");
+    let mut req = client()
+        .get(format!("{base}{path}"))
+        .header("X-Fun-Protocol", "1");
     if let Some(t) = token {
         req = req.header("Authorization", format!("Bearer {t}"));
     }
@@ -135,7 +145,9 @@ async fn get_resp(base: &str, path: &str, token: Option<&str>) -> reqwest::Respo
 
 async fn expect_error(resp: reqwest::Response, status: u16, code: &str) {
     let got = resp.status().as_u16();
-    let json: serde_json::Value = resp.json().await.expect("el error debería ser JSON");
+    let body = resp.text().await.unwrap_or_default();
+    let json: serde_json::Value = serde_json::from_str(&body)
+        .unwrap_or_else(|e| panic!("el error debería ser JSON (HTTP {got}): {body:?} ({e})"));
     assert_eq!(
         json["code"].as_str().unwrap_or_default(),
         code,
@@ -150,7 +162,11 @@ async fn expect_error(resp: reqwest::Response, status: u16, code: &str) {
 async fn healthz_funciona() {
     let _g = TEST_LOCK.lock().await;
     let (base, _pool) = spawn_app(true).await;
-    let resp = client().get(format!("{base}/healthz")).send().await.unwrap();
+    let resp = client()
+        .get(format!("{base}/healthz"))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(resp.status().as_u16(), 200);
     assert_eq!(resp.text().await.unwrap(), "ok");
 }
@@ -162,8 +178,18 @@ async fn creacion_de_identidades_anonimas_unicas() {
     let a = create_identity(&base).await;
     let b = create_identity(&base).await;
 
-    assert!(a.user.as_ref().unwrap().display_name.starts_with("Anónimo-"));
-    assert!(b.user.as_ref().unwrap().display_name.starts_with("Anónimo-"));
+    assert!(a
+        .user
+        .as_ref()
+        .unwrap()
+        .display_name
+        .starts_with("Anónimo-"));
+    assert!(b
+        .user
+        .as_ref()
+        .unwrap()
+        .display_name
+        .starts_with("Anónimo-"));
     assert_ne!(a.user.as_ref().unwrap().id, b.user.as_ref().unwrap().id);
     assert_ne!(a.session_token, b.session_token);
     assert_eq!(a.recovery_key.len(), 19); // xxxx-xxxx-xxxx-xxxx
@@ -207,7 +233,9 @@ async fn crear_publicacion_y_persistir_tras_reinicio() {
     let resp = get_resp(&base2, "/v1/posts?limit=10", Some(&id.session_token)).await;
     let feed: ListPostsResponse = pb(resp).await;
     assert!(
-        feed.posts.iter().any(|p| p.id == post.id && p.content == post.content),
+        feed.posts
+            .iter()
+            .any(|p| p.id == post.id && p.content == post.content),
         "la publicación debe persistir tras reiniciar el servidor"
     );
 }
@@ -220,7 +248,10 @@ async fn votar_cambiar_y_retirar_voto() {
     let post: Post = post_pb(
         &base,
         "/v1/posts",
-        &CreatePostRequest { content: "voto de prueba".into(), idempotency_key: String::new() },
+        &CreatePostRequest {
+            content: "voto de prueba".into(),
+            idempotency_key: String::new(),
+        },
         Some(&a.session_token),
     )
     .await;
@@ -229,7 +260,10 @@ async fn votar_cambiar_y_retirar_voto() {
     let p: Post = post_pb(
         &base,
         "/v1/votes",
-        &VoteRequest { post_id: post.id.clone(), value: 1 },
+        &VoteRequest {
+            post_id: post.id.clone(),
+            value: 1,
+        },
         Some(&a.session_token),
     )
     .await;
@@ -239,7 +273,10 @@ async fn votar_cambiar_y_retirar_voto() {
     let p: Post = post_pb(
         &base,
         "/v1/votes",
-        &VoteRequest { post_id: post.id.clone(), value: 1 },
+        &VoteRequest {
+            post_id: post.id.clone(),
+            value: 1,
+        },
         Some(&a.session_token),
     )
     .await;
@@ -249,7 +286,10 @@ async fn votar_cambiar_y_retirar_voto() {
     let p: Post = post_pb(
         &base,
         "/v1/votes",
-        &VoteRequest { post_id: post.id.clone(), value: -1 },
+        &VoteRequest {
+            post_id: post.id.clone(),
+            value: -1,
+        },
         Some(&a.session_token),
     )
     .await;
@@ -259,7 +299,10 @@ async fn votar_cambiar_y_retirar_voto() {
     let p: Post = post_pb(
         &base,
         "/v1/votes",
-        &VoteRequest { post_id: post.id.clone(), value: 0 },
+        &VoteRequest {
+            post_id: post.id.clone(),
+            value: 0,
+        },
         Some(&a.session_token),
     )
     .await;
@@ -274,7 +317,10 @@ async fn votos_concurrentes_del_mismo_usuario_no_duplican() {
     let post: Post = post_pb(
         &base,
         "/v1/posts",
-        &CreatePostRequest { content: "carrera de votos".into(), idempotency_key: String::new() },
+        &CreatePostRequest {
+            content: "carrera de votos".into(),
+            idempotency_key: String::new(),
+        },
         Some(&a.session_token),
     )
     .await;
@@ -292,8 +338,11 @@ async fn votos_concurrentes_del_mismo_usuario_no_duplican() {
                 .header("Content-Type", "application/x-protobuf")
                 .header("Authorization", format!("Bearer {token}"))
                 .body(
-                    VoteRequest { post_id: pid, value: 1 }
-                        .encode_to_vec(),
+                    VoteRequest {
+                        post_id: pid,
+                        value: 1,
+                    }
+                    .encode_to_vec(),
                 )
                 .send()
                 .await
@@ -309,7 +358,10 @@ async fn votos_concurrentes_del_mismo_usuario_no_duplican() {
     let resp = get_resp(&base, "/v1/posts?limit=5", Some(&a.session_token)).await;
     let feed: ListPostsResponse = pb(resp).await;
     let p = feed.posts.iter().find(|p| p.id == post.id).unwrap();
-    assert_eq!(p.upvotes, 1, "la restricción única debe impedir votos duplicados concurrentes");
+    assert_eq!(
+        p.upvotes, 1,
+        "la restricción única debe impedir votos duplicados concurrentes"
+    );
     assert_eq!(p.my_vote, 1);
 }
 
@@ -321,7 +373,10 @@ async fn votos_concurrentes_de_usuarios_distintos_suman() {
     let post: Post = post_pb(
         &base,
         "/v1/posts",
-        &CreatePostRequest { content: "sumando votos".into(), idempotency_key: String::new() },
+        &CreatePostRequest {
+            content: "sumando votos".into(),
+            idempotency_key: String::new(),
+        },
         Some(&author.session_token),
     )
     .await;
@@ -338,15 +393,21 @@ async fn votos_concurrentes_de_usuarios_distintos_suman() {
             .header("Content-Type", "application/x-protobuf")
             .header("Authorization", format!("Bearer {}", voter.session_token))
             .body(
-                VoteRequest { post_id: post.id.clone(), value: 1 }
-                    .encode_to_vec(),
+                VoteRequest {
+                    post_id: post.id.clone(),
+                    value: 1,
+                }
+                .encode_to_vec(),
             )
             .send()
             .await
             .unwrap();
         results.push(resp.status().as_u16());
     }
-    assert!(results.iter().all(|s| *s == 200), "todos los votos deben ser 200: {results:?}");
+    assert!(
+        results.iter().all(|s| *s == 200),
+        "todos los votos deben ser 200: {results:?}"
+    );
 
     let resp = get_resp(&base, "/v1/posts?limit=5", Some(&author.session_token)).await;
     let feed: ListPostsResponse = pb(resp).await;
@@ -364,7 +425,10 @@ async fn comentarios_respuestas_y_permisos() {
     let post: Post = post_pb(
         &base,
         "/v1/posts",
-        &CreatePostRequest { content: "post con comentarios".into(), idempotency_key: String::new() },
+        &CreatePostRequest {
+            content: "post con comentarios".into(),
+            idempotency_key: String::new(),
+        },
         Some(&a.session_token),
     )
     .await;
@@ -418,13 +482,18 @@ async fn comentarios_respuestas_y_permisos() {
     expect_error(resp, 400, "bad_request").await;
 
     // Listado con 2 comentarios.
-    let resp = get_resp(&base, &format!("/v1/posts/{}/comments", post.id), Some(&a.session_token)).await;
+    let resp = get_resp(
+        &base,
+        &format!("/v1/posts/{}/comments", post.id),
+        Some(&a.session_token),
+    )
+    .await;
     let list: ListCommentsResponse = pb(resp).await;
     assert_eq!(list.comments.len(), 2);
 
     // B intenta eliminar el comentario de A → 403.
     let resp = client()
-        .delete(format!("{base}/v1/comments/{}", root.id))
+        .delete(format!("{base}/v1/comments/{}", reply.id))
         .header("X-Fun-Protocol", "1")
         .header("Authorization", format!("Bearer {}", b.session_token))
         .send()
@@ -508,7 +577,10 @@ async fn reportes_funcionan() {
     let post: Post = post_pb(
         &base,
         "/v1/posts",
-        &CreatePostRequest { content: "contenido reportable".into(), idempotency_key: String::new() },
+        &CreatePostRequest {
+            content: "contenido reportable".into(),
+            idempotency_key: String::new(),
+        },
         Some(&a.session_token),
     )
     .await;
@@ -520,7 +592,7 @@ async fn reportes_funcionan() {
         .header("Authorization", format!("Bearer {}", b.session_token))
         .body(
             ReportRequest {
-                target_type: TargetType::TargetTypePost as i32,
+                target_type: TargetType::Post as i32,
                 target_id: post.id.clone(),
                 reason: 1, // spam
             }
@@ -539,7 +611,7 @@ async fn reportes_funcionan() {
         .header("Authorization", format!("Bearer {}", b.session_token))
         .body(
             ReportRequest {
-                target_type: TargetType::TargetTypePost as i32,
+                target_type: TargetType::Post as i32,
                 target_id: post.id.clone(),
                 reason: 2,
             }
@@ -573,7 +645,10 @@ async fn bloqueos_ocultan_contenido_y_impiden_interaccion() {
     let post: Post = post_pb(
         &base,
         "/v1/posts",
-        &CreatePostRequest { content: "post de b".into(), idempotency_key: String::new() },
+        &CreatePostRequest {
+            content: "post de b".into(),
+            idempotency_key: String::new(),
+        },
         Some(&b.session_token),
     )
     .await;
@@ -582,7 +657,9 @@ async fn bloqueos_ocultan_contenido_y_impiden_interaccion() {
     post_pb::<BlockRequest, Empty>(
         &base,
         "/v1/blocks",
-        &BlockRequest { user_id: b.user.as_ref().unwrap().id.clone() },
+        &BlockRequest {
+            user_id: b.user.as_ref().unwrap().id.clone(),
+        },
         Some(&a.session_token),
     )
     .await;
@@ -590,7 +667,10 @@ async fn bloqueos_ocultan_contenido_y_impiden_interaccion() {
     // El feed de A ya no muestra el post de B.
     let resp = get_resp(&base, "/v1/posts?limit=50", Some(&a.session_token)).await;
     let feed: ListPostsResponse = pb(resp).await;
-    assert!(!feed.posts.iter().any(|p| p.id == post.id), "el post bloqueado no debe aparecer");
+    assert!(
+        !feed.posts.iter().any(|p| p.id == post.id),
+        "el post bloqueado no debe aparecer"
+    );
 
     // A no puede votar el post de B → 403.
     let resp = client()
@@ -599,8 +679,11 @@ async fn bloqueos_ocultan_contenido_y_impiden_interaccion() {
         .header("Content-Type", "application/x-protobuf")
         .header("Authorization", format!("Bearer {}", a.session_token))
         .body(
-            VoteRequest { post_id: post.id.clone(), value: 1 }
-                .encode_to_vec(),
+            VoteRequest {
+                post_id: post.id.clone(),
+                value: 1,
+            }
+            .encode_to_vec(),
         )
         .send()
         .await
@@ -640,7 +723,10 @@ async fn idempotencia_evita_publicaciones_duplicadas() {
     };
     let p1: Post = post_pb(&base, "/v1/posts", &msg, Some(&a.session_token)).await;
     let p2: Post = post_pb(&base, "/v1/posts", &msg, Some(&a.session_token)).await;
-    assert_eq!(p1.id, p2.id, "el reintento con la misma clave debe devolver el mismo post");
+    assert_eq!(
+        p1.id, p2.id,
+        "el reintento con la misma clave debe devolver el mismo post"
+    );
 
     let resp = get_resp(&base, "/v1/posts?limit=50", Some(&a.session_token)).await;
     let feed: ListPostsResponse = pb(resp).await;
@@ -661,8 +747,11 @@ async fn rechaza_contenido_y_nombres_no_validos() {
         .header("Content-Type", "application/x-protobuf")
         .header("Authorization", format!("Bearer {}", a.session_token))
         .body(
-            CreatePostRequest { content: long, idempotency_key: String::new() }
-                .encode_to_vec(),
+            CreatePostRequest {
+                content: long,
+                idempotency_key: String::new(),
+            }
+            .encode_to_vec(),
         )
         .send()
         .await
@@ -675,7 +764,12 @@ async fn rechaza_contenido_y_nombres_no_validos() {
         .header("X-Fun-Protocol", "1")
         .header("Content-Type", "application/x-protobuf")
         .header("Authorization", format!("Bearer {}", a.session_token))
-        .body(UpdateNameRequest { display_name: "Ab".into() }.encode_to_vec())
+        .body(
+            UpdateNameRequest {
+                display_name: "Ab".into(),
+            }
+            .encode_to_vec(),
+        )
         .send()
         .await
         .unwrap();
@@ -687,7 +781,12 @@ async fn rechaza_contenido_y_nombres_no_validos() {
         .header("X-Fun-Protocol", "1")
         .header("Content-Type", "application/x-protobuf")
         .header("Authorization", format!("Bearer {}", a.session_token))
-        .body(UpdateNameRequest { display_name: "SoyAdmin".into() }.encode_to_vec())
+        .body(
+            UpdateNameRequest {
+                display_name: "SoyAdmin".into(),
+            }
+            .encode_to_vec(),
+        )
         .send()
         .await
         .unwrap();
@@ -699,7 +798,12 @@ async fn rechaza_contenido_y_nombres_no_validos() {
         .header("X-Fun-Protocol", "1")
         .header("Content-Type", "application/x-protobuf")
         .header("Authorization", format!("Bearer {}", a.session_token))
-        .body(UpdateNameRequest { display_name: "Anónimo-Falso-99".into() }.encode_to_vec())
+        .body(
+            UpdateNameRequest {
+                display_name: "Anónimo-Falso-99".into(),
+            }
+            .encode_to_vec(),
+        )
         .send()
         .await
         .unwrap();
@@ -711,7 +815,12 @@ async fn rechaza_contenido_y_nombres_no_validos() {
         .header("X-Fun-Protocol", "1")
         .header("Content-Type", "application/x-protobuf")
         .header("Authorization", format!("Bearer {}", a.session_token))
-        .body(UpdateNameRequest { display_name: "Tripollas Real".into() }.encode_to_vec())
+        .body(
+            UpdateNameRequest {
+                display_name: "Tripollas Real".into(),
+            }
+            .encode_to_vec(),
+        )
         .send()
         .await
         .unwrap();
@@ -724,7 +833,12 @@ async fn rechaza_contenido_y_nombres_no_validos() {
         .header("X-Fun-Protocol", "1")
         .header("Content-Type", "application/x-protobuf")
         .header("Authorization", format!("Bearer {}", b.session_token))
-        .body(UpdateNameRequest { display_name: "tripollas real".into() }.encode_to_vec())
+        .body(
+            UpdateNameRequest {
+                display_name: "tripollas real".into(),
+            }
+            .encode_to_vec(),
+        )
         .send()
         .await
         .unwrap();
@@ -741,7 +855,9 @@ async fn restauracion_de_identidad_revoca_sesiones_previas() {
     let restored: IdentityResponse = post_pb(
         &base,
         "/v1/identity/restore",
-        &RestoreIdentityRequest { recovery_key: a.recovery_key.clone() },
+        &RestoreIdentityRequest {
+            recovery_key: a.recovery_key.clone(),
+        },
         None,
     )
     .await;
@@ -764,7 +880,12 @@ async fn restauracion_de_identidad_revoca_sesiones_previas() {
         .post(format!("{base}/v1/identity/restore"))
         .header("X-Fun-Protocol", "1")
         .header("Content-Type", "application/x-protobuf")
-        .body(RestoreIdentityRequest { recovery_key: "0000-0000-0000-0000".into() }.encode_to_vec())
+        .body(
+            RestoreIdentityRequest {
+                recovery_key: "0000-0000-0000-0000".into(),
+            }
+            .encode_to_vec(),
+        )
         .send()
         .await
         .unwrap();
@@ -781,7 +902,10 @@ async fn administracion_elimina_y_suspende() {
     let post: Post = post_pb(
         &base,
         "/v1/posts",
-        &CreatePostRequest { content: "para moderar".into(), idempotency_key: String::new() },
+        &CreatePostRequest {
+            content: "para moderar".into(),
+            idempotency_key: String::new(),
+        },
         Some(&a.session_token),
     )
     .await;
@@ -803,7 +927,7 @@ async fn administracion_elimina_y_suspende() {
         .header("Authorization", "Bearer test-admin-token")
         .body(
             AdminDeleteRequest {
-                target_type: TargetType::TargetTypePost as i32,
+                target_type: TargetType::Post as i32,
                 target_id: post.id.clone(),
                 reason: "prueba de moderación".into(),
             }
@@ -816,7 +940,10 @@ async fn administracion_elimina_y_suspende() {
 
     let resp = get_resp(&base, "/v1/posts?limit=50", Some(&b.session_token)).await;
     let feed: ListPostsResponse = pb(resp).await;
-    assert!(!feed.posts.iter().any(|p| p.id == post.id), "el post moderado no debe aparecer");
+    assert!(
+        !feed.posts.iter().any(|p| p.id == post.id),
+        "el post moderado no debe aparecer"
+    );
 
     // El admin suspende a B (permanente) → B recibe 403 banned.
     let resp = client()
@@ -847,7 +974,9 @@ async fn paginacion_por_cursor() {
     let (base, _pool) = spawn_app(true).await;
     let a = create_identity(&base).await;
 
-    for i in 0..5 {
+    // Nota: 3 publicaciones exactas, el límite anti-spam del config de prueba
+    // es 3/hora; se pagina con limit=1 para recorrerlas por cursor.
+    for i in 0..3 {
         post_pb::<CreatePostRequest, Post>(
             &base,
             "/v1/posts",
@@ -860,15 +989,20 @@ async fn paginacion_por_cursor() {
         .await;
     }
 
-    let resp = get_resp(&base, "/v1/posts?limit=2", Some(&a.session_token)).await;
+    let resp = get_resp(&base, "/v1/posts?limit=1", Some(&a.session_token)).await;
     let page1: ListPostsResponse = pb(resp).await;
-    assert_eq!(page1.posts.len(), 2);
+    assert_eq!(page1.posts.len(), 1);
     assert!(page1.has_more);
 
     let cursor = page1.next_cursor.clone();
-    let resp = get_resp(&base, &format!("/v1/posts?limit=10&cursor={cursor}"), Some(&a.session_token)).await;
+    let resp = get_resp(
+        &base,
+        &format!("/v1/posts?limit=10&cursor={cursor}"),
+        Some(&a.session_token),
+    )
+    .await;
     let page2: ListPostsResponse = pb(resp).await;
-    assert_eq!(page2.posts.len(), 3);
+    assert_eq!(page2.posts.len(), 2);
     assert!(!page2.has_more);
 
     // Sin solapamiento entre páginas.
@@ -888,7 +1022,10 @@ async fn eliminar_publicacion_propia_y_rechazo_ajena() {
     let post: Post = post_pb(
         &base,
         "/v1/posts",
-        &CreatePostRequest { content: "mio".into(), idempotency_key: String::new() },
+        &CreatePostRequest {
+            content: "mio".into(),
+            idempotency_key: String::new(),
+        },
         Some(&a.session_token),
     )
     .await;
@@ -922,8 +1059,16 @@ async fn eliminar_publicacion_propia_y_rechazo_ajena() {
 async fn rechaza_protocolo_sin_version() {
     let _g = TEST_LOCK.lock().await;
     let (base, _pool) = spawn_app(true).await;
-    let resp = client().get(format!("{base}/v1/posts")).send().await.unwrap();
-    assert_eq!(resp.status().as_u16(), 400, "sin X-Fun-Protocol debe rechazar");
+    let resp = client()
+        .get(format!("{base}/v1/posts"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status().as_u16(),
+        400,
+        "sin X-Fun-Protocol debe rechazar"
+    );
 }
 
 #[tokio::test]
@@ -940,5 +1085,8 @@ async fn presencia_responde_un_contador() {
         .await
         .unwrap();
     let presence: PresenceResponse = pb(resp).await;
-    assert!(presence.online_users >= 1, "debe haber al menos 1 conectado tras autenticar");
+    assert!(
+        presence.online_users >= 1,
+        "debe haber al menos 1 conectado tras autenticar"
+    );
 }

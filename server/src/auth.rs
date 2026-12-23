@@ -52,12 +52,12 @@ fn bearer(headers: &HeaderMap) -> FunResult<String> {
     let value = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
-        .ok_or(FunError::Unauthorized("falta la cabecera Authorization"))?;
+        .ok_or_else(|| FunError::Unauthorized("falta la cabecera Authorization".to_string()))?;
     value
         .strip_prefix("Bearer ")
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
-        .ok_or(FunError::Unauthorized("formato de token no válido"))
+        .ok_or_else(|| FunError::Unauthorized("formato de token no válido".to_string()))
 }
 
 /// Autentica a partir de la cabecera HTTP.
@@ -78,7 +78,7 @@ pub async fn authenticate_token(state: &AppState, token: &str) -> FunResult<Auth
     .bind(&hash)
     .fetch_optional(&state.0.pool)
     .await?
-    .ok_or(FunError::Unauthorized("sesión no válida"))?;
+    .ok_or(FunError::Unauthorized("sesión no válida".to_string()))?;
 
     // Comprobación de suspensión activa.
     let ban: Option<(Option<OffsetDateTime>, String)> = sqlx::query_as(
@@ -98,11 +98,13 @@ pub async fn authenticate_token(state: &AppState, token: &str) -> FunResult<Auth
 
     // Renovación deslizante: si quedan menos de 7 días, extender a 30.
     if row.4 < OffsetDateTime::now_utc() + time::Duration::days(RENEW_THRESHOLD_DAYS) {
-        sqlx::query("UPDATE sessions SET expires_at = now() + make_interval(days => $1) WHERE id = $2")
-            .bind(SESSION_DAYS as i32)
-            .bind(row.0)
-            .execute(&state.0.pool)
-            .await?;
+        sqlx::query(
+            "UPDATE sessions SET expires_at = now() + make_interval(days => $1) WHERE id = $2",
+        )
+        .bind(SESSION_DAYS as i32)
+        .bind(row.0)
+        .execute(&state.0.pool)
+        .await?;
     } else {
         sqlx::query("UPDATE sessions SET last_used_at = now() WHERE id = $1")
             .bind(row.0)
@@ -137,17 +139,16 @@ pub async fn create_session(state: &AppState, user_id: Uuid) -> FunResult<(Strin
 /// Guardián de los endpoints de administración. El token se compara por su
 /// hash (evita fugas por temporización); no hay contraseña por defecto.
 pub async fn require_admin(state: &AppState, headers: &HeaderMap) -> FunResult<()> {
-    let expected = state
-        .0
-        .cfg
-        .admin_token
-        .as_ref()
-        .ok_or(FunError::Unauthorized("administración no configurada en el servidor"))?;
+    let expected = state.0.cfg.admin_token.as_ref().ok_or_else(|| {
+        FunError::Unauthorized("administración no configurada en el servidor".to_string())
+    })?;
     let provided = bearer(headers)?;
     if hash_secret(&state.0.cfg.secret_pepper, expected)
         != hash_secret(&state.0.cfg.secret_pepper, &provided)
     {
-        return Err(FunError::Unauthorized("token de administración no válido"));
+        return Err(FunError::Unauthorized(
+            "token de administración no válido".to_string(),
+        ));
     }
     Ok(())
 }

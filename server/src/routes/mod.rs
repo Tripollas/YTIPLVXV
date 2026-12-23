@@ -32,14 +32,20 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/ws", get(presence::ws))
         .route("/v1/posts", get(posts::list).post(posts::create))
         .route("/v1/posts/:id", patch(posts::edit).delete(posts::delete))
-        .route("/v1/posts/:id/comments", get(comments::list).post(comments::create))
+        .route(
+            "/v1/posts/:id/comments",
+            get(comments::list).post(comments::create),
+        )
         .route("/v1/comments/:id", delete(comments::delete))
         .route("/v1/votes", post(votes::vote))
         .route("/v1/reports", post(social::report))
         .route("/v1/blocks", post(social::block).get(social::list_blocks))
         .route("/v1/blocks/:id", delete(social::unblock))
         .route("/v1/admin/reports", get(admin::list_reports))
-        .route("/v1/admin/reports/:id/status", post(admin::set_report_status))
+        .route(
+            "/v1/admin/reports/:id/status",
+            post(admin::set_report_status),
+        )
         .route("/v1/admin/content", post(admin::delete_content))
         .route("/v1/admin/bans", post(admin::ban))
         .route("/v1/admin/unbans", post(admin::unban))
@@ -52,7 +58,11 @@ pub fn router(state: AppState) -> Router {
 /// Versionado del protocolo: todo /v1/* exige `X-Fun-Protocol: 1`.
 async fn check_protocol_version(req: axum::extract::Request, next: Next) -> Response {
     if req.uri().path().starts_with("/v1/") {
-        let ok = req.headers().get("x-fun-protocol").and_then(|v| v.to_str().ok()) == Some("1");
+        let ok = req
+            .headers()
+            .get("x-fun-protocol")
+            .and_then(|v| v.to_str().ok())
+            == Some("1");
         if !ok {
             return (
                 StatusCode::BAD_REQUEST,
@@ -92,5 +102,8 @@ pub fn encode<T: Message>(msg: &T) -> Response {
 
 /// Extrae un parámetro de query opcional.
 pub fn query_param(params: &HashMap<String, String>, key: &str) -> Option<String> {
-    params.get(key).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    params
+        .get(key)
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }

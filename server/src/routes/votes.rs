@@ -15,7 +15,7 @@ use crate::validation::parse_uuid;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::HeaderMap;
-use prost::Message as _;
+use axum::response::Response;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -28,11 +28,11 @@ pub async fn vote(
     let user: AuthUser = auth::authenticate(&state, &headers).await?;
 
     let per_minute = state.0.cfg.vote_limit_per_minute;
-    if !state
-        .0
-        .limiter
-        .check(&format!("vote:{}", user.id), per_minute, Duration::from_secs(60))
-    {
+    if !state.0.limiter.check(
+        &format!("vote:{}", user.id),
+        per_minute,
+        Duration::from_secs(60),
+    ) {
         return Err(FunError::TooManyRequests(
             "demasiados votos por minuto".to_string(),
         ));
@@ -47,12 +47,11 @@ pub async fn vote(
     let mut tx = state.0.pool.begin().await?;
 
     // Bloquea la fila del post: evita carreras en los contadores.
-    let post: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
-    )
-    .bind(pid)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let post: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
+            .bind(pid)
+            .fetch_optional(&mut *tx)
+            .await?;
     let post = post.ok_or(FunError::NotFound)?;
 
     // No se puede interactuar con autores bloqueados.
@@ -66,7 +65,9 @@ pub async fn vote(
     .await?;
     if blocked.is_some() {
         tx.rollback().await?;
-        return Err(FunError::Forbidden("has bloqueado a este autor".to_string()));
+        return Err(FunError::Forbidden(
+            "has bloqueado a este autor".to_string(),
+        ));
     }
 
     // Mutación del voto: INSERT/UPDATE con PK compuesta impide duplicados.

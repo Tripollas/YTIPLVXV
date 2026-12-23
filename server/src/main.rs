@@ -50,10 +50,13 @@ async fn main() {
         .await
         .expect("no se pudo enlazar el puerto");
 
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .expect("error del servidor");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .expect("error del servidor");
 
     tracing::info!("servidor detenido de forma controlada");
 }

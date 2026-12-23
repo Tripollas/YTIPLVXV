@@ -13,7 +13,10 @@ CREATE TABLE users (
     status            TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'deleted')),
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_seen_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT display_name_len CHECK (char_length(display_name) BETWEEN 3 AND 24)
+    -- Límite físico de la columna (los nombres generados pueden llegar a ~31
+    -- caracteres). El límite de 24 para nombres PERSONALIZADOS se valida en
+    -- el servidor, no aquí.
+    CONSTRAINT display_name_len CHECK (char_length(display_name) BETWEEN 3 AND 40)
 );
 
 -- Nombres públicos únicos (impide suplantación por duplicado), comparación insensible a mayúsculas.

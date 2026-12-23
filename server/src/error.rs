@@ -54,7 +54,11 @@ impl IntoResponse for FunError {
         let (status, code, message) = match &self {
             FunError::Db(e) => {
                 tracing::error!(error = ?e, "error de base de datos");
-                (StatusCode::INTERNAL_SERVER_ERROR, "internal", "error interno".to_string())
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "error interno".to_string(),
+                )
             }
             FunError::BadRequest(m) => (StatusCode::BAD_REQUEST, "bad_request", m.clone()),
             FunError::Unauthorized(m) => (StatusCode::UNAUTHORIZED, "unauthorized", m.clone()),
@@ -75,7 +79,11 @@ impl IntoResponse for FunError {
                     None => format!("tu identidad está suspendida permanentemente ({reason})"),
                 },
             ),
-            FunError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal", "error interno".to_string()),
+            FunError::Internal => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "error interno".to_string(),
+            ),
         };
 
         (status, Json(ErrorBody { code, message })).into_response()

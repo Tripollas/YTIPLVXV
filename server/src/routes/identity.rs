@@ -11,6 +11,7 @@ use crate::validation::validate_display_name;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, State};
 use axum::http::HeaderMap;
+use axum::response::Response;
 use std::net::SocketAddr;
 use std::time::Duration;
 use uuid::Uuid;
@@ -41,7 +42,11 @@ pub async fn create(
     // este contador: nunca se registra en disco ni se expone.
     let ip_key = format!("identity:{}", addr.ip());
     let per_day = state.0.cfg.identity_limit_per_ip_per_day;
-    if !state.0.limiter.check(&ip_key, per_day, Duration::from_secs(86_400)) {
+    if !state
+        .0
+        .limiter
+        .check(&ip_key, per_day, Duration::from_secs(86_400))
+    {
         return Err(FunError::TooManyRequests(
             "demasiadas identidades creadas desde esta red; inténtalo más tarde".to_string(),
         ));
@@ -54,13 +59,11 @@ pub async fn create(
     let mut user: Option<UserRow> = None;
     for _ in 0..8 {
         let name = names::generate();
-        let res = sqlx::query_as::<_, UserRow>(
-            &format!(
-                "INSERT INTO users (display_name, is_custom_name, recovery_key_hash) \
+        let res = sqlx::query_as::<_, UserRow>(&format!(
+            "INSERT INTO users (display_name, is_custom_name, recovery_key_hash) \
                  VALUES ($1, FALSE, $2) ON CONFLICT (LOWER(display_name)) DO NOTHING \
                  RETURNING {USER_COLUMNS}"
-            ),
-        )
+        ))
         .bind(&name)
         .bind(&recovery_hash)
         .fetch_optional(&state.0.pool)
@@ -98,7 +101,11 @@ pub async fn restore(
 
     let ip_key = format!("identity:{}", addr.ip());
     let per_day = state.0.cfg.identity_limit_per_ip_per_day;
-    if !state.0.limiter.check(&ip_key, per_day, Duration::from_secs(86_400)) {
+    if !state
+        .0
+        .limiter
+        .check(&ip_key, per_day, Duration::from_secs(86_400))
+    {
         return Err(FunError::TooManyRequests(
             "demasiados intentos desde esta red; inténtalo más tarde".to_string(),
         ));
@@ -156,12 +163,10 @@ pub async fn set_name(
         Err(e) => return Err(e.into()),
     }
 
-    let row: UserRow = sqlx::query_as(&format!(
-        "SELECT {USER_COLUMNS} FROM users WHERE id = $1"
-    ))
-    .bind(user.id)
-    .fetch_one(&state.0.pool)
-    .await?;
+    let row: UserRow = sqlx::query_as(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = $1"))
+        .bind(user.id)
+        .fetch_one(&state.0.pool)
+        .await?;
 
     Ok(encode(&row_to_user(row)))
 }

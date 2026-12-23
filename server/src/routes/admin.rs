@@ -14,7 +14,7 @@ use crate::validation::{clean_text, parse_uuid};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
-use prost::Message as _;
+use axum::response::Response;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -35,9 +35,9 @@ fn row_to_report(r: AdminReportRow) -> AdminReport {
     AdminReport {
         id: r.id.to_string(),
         target_type: match r.target_type.as_str() {
-            "post" => TargetType::TargetTypePost as i32,
-            "comment" => TargetType::TargetTypeComment as i32,
-            _ => TargetType::TargetTypeUnspecified as i32,
+            "post" => TargetType::Post as i32,
+            "comment" => TargetType::Comment as i32,
+            _ => TargetType::Unspecified as i32,
         },
         target_id: r.target_id.map(|u| u.to_string()).unwrap_or_default(),
         reason: r.reason as i32,
@@ -115,7 +115,14 @@ pub async fn set_report_status(
     if res.rows_affected() == 0 {
         return Err(FunError::NotFound);
     }
-    log_action(&state, "set_report_status", "report", report_id, Some(&req.status)).await?;
+    log_action(
+        &state,
+        "set_report_status",
+        "report",
+        report_id,
+        Some(&req.status),
+    )
+    .await?;
     Ok(encode(&Empty {}))
 }
 
@@ -135,7 +142,7 @@ pub async fn delete_content(
     };
 
     match req.target_type() {
-        TargetType::TargetTypePost => {
+        TargetType::Post => {
             let res = sqlx::query(
                 "UPDATE posts SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL",
             )
@@ -145,13 +152,15 @@ pub async fn delete_content(
             if res.rows_affected() == 0 {
                 return Err(FunError::NotFound);
             }
-            sqlx::query("UPDATE reports SET status = 'actioned' WHERE post_id = $1 AND status = 'open'")
-                .bind(target_id)
-                .execute(&state.0.pool)
-                .await?;
+            sqlx::query(
+                "UPDATE reports SET status = 'actioned' WHERE post_id = $1 AND status = 'open'",
+            )
+            .bind(target_id)
+            .execute(&state.0.pool)
+            .await?;
             log_action(&state, "delete_post", "post", target_id, reason.as_deref()).await?;
         }
-        TargetType::TargetTypeComment => {
+        TargetType::Comment => {
             let mut tx = state.0.pool.begin().await?;
             let res = sqlx::query(
                 "UPDATE comments SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL",
@@ -169,15 +178,26 @@ pub async fn delete_content(
             .bind(target_id)
             .execute(&mut *tx)
             .await?;
-            sqlx::query("UPDATE reports SET status = 'actioned' WHERE comment_id = $1 AND status = 'open'")
-                .bind(target_id)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "UPDATE reports SET status = 'actioned' WHERE comment_id = $1 AND status = 'open'",
+            )
+            .bind(target_id)
+            .execute(&mut *tx)
+            .await?;
             tx.commit().await?;
-            log_action(&state, "delete_comment", "comment", target_id, reason.as_deref()).await?;
+            log_action(
+                &state,
+                "delete_comment",
+                "comment",
+                target_id,
+                reason.as_deref(),
+            )
+            .await?;
         }
         _ => {
-            return Err(FunError::BadRequest("tipo de objetivo no válido".to_string()));
+            return Err(FunError::BadRequest(
+                "tipo de objetivo no válido".to_string(),
+            ));
         }
     }
 
@@ -219,10 +239,6 @@ pub async fn ban(
         .bind(user_id)
         .bind(&reason)
         .bind(until)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL")
-        .bind(user_id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;

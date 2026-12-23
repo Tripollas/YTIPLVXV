@@ -10,6 +10,7 @@ use crate::validation::{clean_text, make_cursor, parse_cursor, parse_uuid};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
+use axum::response::Response;
 use std::collections::HashMap;
 use std::time::Duration;
 use uuid::Uuid;
@@ -131,11 +132,11 @@ pub async fn create(
     let user = auth::authenticate(&state, &headers).await?;
 
     let per_hour = state.0.cfg.post_limit_per_hour;
-    if !state
-        .0
-        .limiter
-        .check(&format!("post:{}", user.id), per_hour, Duration::from_secs(3600))
-    {
+    if !state.0.limiter.check(
+        &format!("post:{}", user.id),
+        per_hour,
+        Duration::from_secs(3600),
+    ) {
         return Err(FunError::TooManyRequests(
             "publicas demasiado rápido; descansa un rato".to_string(),
         ));
@@ -277,12 +278,13 @@ pub async fn delete(
 
 /// Distingue 404 de 403 al fallar una operación sobre un post ajeno/inexistente.
 pub async fn post_not_found_or_forbidden(state: &AppState, pid: Uuid, action: &str) -> FunError {
-    let alive: Option<Uuid> = sqlx::query_scalar("SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL")
-        .bind(pid)
-        .fetch_optional(&state.0.pool)
-        .await
-        .ok()
-        .flatten();
+    let alive: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL")
+            .bind(pid)
+            .fetch_optional(&state.0.pool)
+            .await
+            .ok()
+            .flatten();
 
     if alive.is_some() {
         FunError::Forbidden(format!("solo el autor puede {action} su publicación"))
@@ -292,7 +294,11 @@ pub async fn post_not_found_or_forbidden(state: &AppState, pid: Uuid, action: &s
 }
 
 /// Carga una publicación con el voto del espectador.
-pub async fn fetch_post_row(state: &AppState, pid: Uuid, viewer: Uuid) -> FunResult<Option<PostRow>> {
+pub async fn fetch_post_row(
+    state: &AppState,
+    pid: Uuid,
+    viewer: Uuid,
+) -> FunResult<Option<PostRow>> {
     sqlx::query_as::<_, PostRow>(&format!(
         "SELECT {POST_COLUMNS} {POST_FROM}$2 WHERE p.id = $1"
     ))

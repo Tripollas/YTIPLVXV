@@ -24,7 +24,7 @@ moderation_actions           (auditoría de acciones administrativas)
 
 | Tabla | Propósito | Restricciones clave |
 |---|---|---|
-| `users` | Identidad anónima | `display_name` único (LOWER), 3-24 chars; `recovery_key_hash` |
+| `users` | Identidad anónima | `display_name` único (LOWER); 3-40 chars físicos (los generados llegan a ~31); los personalizados se validan a 3-24 en el servidor; `recovery_key_hash` |
 | `sessions` | Sesiones con token opaco | `token_hash` único; `expires_at`; `revoked_at` para rotación |
 | `posts` | Publicaciones del foro | contenido 1-2000; borrado lógico `deleted_at` |
 | `comments` | Comentarios y respuestas | contenido 1-500; `parent_id` (1 nivel); borrado lógico |

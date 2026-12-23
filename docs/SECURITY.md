@@ -55,7 +55,7 @@ guarda credenciales propias de forma cifrada y nunca contiene secretos globales.
 | Creación masiva de identidades | Límite por red (IP en memoria, nunca persistida ni expuesta) |
 | Saturación de peticiones | Límites anteriores + límite de cuerpo + límites de página (50 posts / 100 comentarios) |
 | Manipulación de parámetros | UUIDs validados, cursores validados, límites ajustados en servidor |
-| Sesiones robadas | Tokens hasheados con pepper; rotación; revocación en restauración/ban |
+| Sesiones robadas | Tokens hasheados con pepper; rotación; revocación en restauración; suspensión verificada en cada petición (403 banned) |
 | Mensajes malformados | decodificación protobuf defensiva (nunca panic), errores 400 |
 | Escalada de privilegios | Endpoints admin separados con token solo en el servidor; comparación por hash; auditoría en `moderation_actions` |
 | Contenido ajeno | Edición/eliminación solo del autor (comprobado en SQL); 403 vs 404 distinguibles |

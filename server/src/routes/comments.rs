@@ -10,6 +10,7 @@ use crate::validation::{clean_text, make_cursor, parse_cursor, parse_uuid};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
+use axum::response::Response;
 use std::collections::HashMap;
 use std::time::Duration;
 use uuid::Uuid;
@@ -34,7 +35,11 @@ impl CommentRow {
             parent_id: self.parent_id.map(|p| p.to_string()).unwrap_or_default(),
             author_id: self.author_id.to_string(),
             author_name: self.author_name.clone(),
-            content: if self.deleted { String::new() } else { self.content.clone() },
+            content: if self.deleted {
+                String::new()
+            } else {
+                self.content.clone()
+            },
             created_at_unix: self.created_micro.div_euclid(1_000_000),
             deleted: self.deleted,
         }
@@ -49,7 +54,8 @@ const COMMENT_COLUMNS: &str = "\
 
 const COMMENT_FROM: &str = "FROM comments c JOIN users u ON u.id = c.author_id";
 
-const BLOCK_FILTER: &str = "AND c.author_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = $2)";
+const BLOCK_FILTER: &str =
+    "AND c.author_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = $2)";
 
 /// GET /v1/posts/:id/comments — comentarios en orden cronológico.
 pub async fn list(
@@ -61,10 +67,11 @@ pub async fn list(
     let user = auth::authenticate(&state, &headers).await?;
     let pid = parse_uuid(&post_id)?;
 
-    let alive: Option<Uuid> = sqlx::query_scalar("SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL")
-        .bind(pid)
-        .fetch_optional(&state.0.pool)
-        .await?;
+    let alive: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL")
+            .bind(pid)
+            .fetch_optional(&state.0.pool)
+            .await?;
     if alive.is_none() {
         return Err(FunError::NotFound);
     }
@@ -132,11 +139,11 @@ pub async fn create(
     let user: AuthUser = auth::authenticate(&state, &headers).await?;
 
     let per_hour = state.0.cfg.comment_limit_per_hour;
-    if !state
-        .0
-        .limiter
-        .check(&format!("comment:{}", user.id), per_hour, Duration::from_secs(3600))
-    {
+    if !state.0.limiter.check(
+        &format!("comment:{}", user.id),
+        per_hour,
+        Duration::from_secs(3600),
+    ) {
         return Err(FunError::TooManyRequests(
             "comentas demasiado rápido; respira un poco".to_string(),
         ));
@@ -158,10 +165,11 @@ pub async fn create(
     };
 
     // El post debe existir y estar vivo.
-    let alive: Option<Uuid> = sqlx::query_scalar("SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL")
-        .bind(pid)
-        .fetch_optional(&state.0.pool)
-        .await?;
+    let alive: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL")
+            .bind(pid)
+            .fetch_optional(&state.0.pool)
+            .await?;
     if alive.is_none() {
         return Err(FunError::NotFound);
     }
@@ -207,7 +215,9 @@ pub async fn create(
         .await?;
         if let Some(cid) = existing {
             tx.rollback().await?;
-            let row = fetch_comment_row(&state, cid).await?.ok_or(FunError::NotFound)?;
+            let row = fetch_comment_row(&state, cid)
+                .await?
+                .ok_or(FunError::NotFound)?;
             return Ok(encode(&row.to_proto()));
         }
     }
@@ -249,7 +259,9 @@ pub async fn create(
                 .bind(&idem)
                 .fetch_one(&state.0.pool)
                 .await?;
-                let row = fetch_comment_row(&state, cid).await?.ok_or(FunError::NotFound)?;
+                let row = fetch_comment_row(&state, cid)
+                    .await?
+                    .ok_or(FunError::NotFound)?;
                 return Ok(encode(&row.to_proto()));
             }
             return Err(e.into());
@@ -284,10 +296,11 @@ pub async fn delete(
     .await?;
 
     if res.rows_affected() == 0 {
-        let alive: Option<Uuid> = sqlx::query_scalar("SELECT id FROM comments WHERE id = $1 AND deleted_at IS NULL")
-            .bind(cid)
-            .fetch_optional(&state.0.pool)
-            .await?;
+        let alive: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM comments WHERE id = $1 AND deleted_at IS NULL")
+                .bind(cid)
+                .fetch_optional(&state.0.pool)
+                .await?;
         return Err(if alive.is_some() {
             FunError::Forbidden("solo el autor puede eliminar su comentario".to_string())
         } else {

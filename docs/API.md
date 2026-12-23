@@ -43,7 +43,7 @@ que pertenece a una identidad.
 | GET | `/v1/admin/reports?status=` | — → `ListReportsResponse` (con vista previa del contenido) |
 | POST | `/v1/admin/reports/{id}/status` | `SetReportStatusRequest` → `Empty` |
 | POST | `/v1/admin/content` | `AdminDeleteRequest` → `Empty` (elimina post/comentario y marca reportes como actioned) |
-| POST | `/v1/admin/bans` | `AdminBanRequest` → `Empty` (revoca sesiones) |
+| POST | `/v1/admin/bans` | `AdminBanRequest` → `Empty` (cada petición de la identidad suspendida recibe 403 `banned`) |
 | POST | `/v1/admin/unbans` | `AdminUnbanRequest` → `Empty` |
 
 ## Códigos de error

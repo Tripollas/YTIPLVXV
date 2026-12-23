@@ -3,7 +3,9 @@
 
 use crate::auth;
 use crate::error::FunResult;
-use crate::proto::{ws_client_frame, ws_server_frame, WsClientFrame, WsServerFrame, WsError};
+use crate::proto::{
+    ws_client_frame, ws_server_frame, PresenceResponse, WsClientFrame, WsError, WsServerFrame,
+};
 use crate::routes::encode;
 use crate::state::AppState;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -59,7 +61,9 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
 
     // Conteo inicial inmediato.
     let hello = WsServerFrame {
-        frame: Some(ws_server_frame::Frame::OnlineUsers(state.0.presence.count())),
+        frame: Some(ws_server_frame::Frame::OnlineUsers(
+            state.0.presence.count(),
+        )),
     };
     let _ = sender.send(Message::Binary(hello.encode_to_vec())).await;
 

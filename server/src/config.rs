@@ -25,8 +25,8 @@ pub struct Config {
 
 impl Config {
     pub fn from_env() -> Config {
-        let database_url = env::var("DATABASE_URL")
-            .expect("Falta DATABASE_URL (cadena de conexión a PostgreSQL)");
+        let database_url =
+            env::var("DATABASE_URL").expect("Falta DATABASE_URL (cadena de conexión a PostgreSQL)");
         let secret_pepper = env::var("SECRET_PEPPER")
             .expect("Falta SECRET_PEPPER (genera una con: openssl rand -hex 32)");
 
@@ -35,7 +35,9 @@ impl Config {
             .or_else(|_| env::var("BIND_ADDR"))
             .unwrap_or_else(|_| "0.0.0.0:8080".to_string());
 
-        let admin_token = env::var("ADMIN_TOKEN").ok().filter(|t| !t.trim().is_empty());
+        let admin_token = env::var("ADMIN_TOKEN")
+            .ok()
+            .filter(|t| !t.trim().is_empty());
 
         Config {
             database_url,
@@ -54,5 +56,8 @@ impl Config {
 }
 
 fn env_num<T: std::str::FromStr>(key: &str, default: T) -> T {
-    env::var(key).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+    env::var(key)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
 }
