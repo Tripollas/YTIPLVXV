@@ -1,4 +1,4 @@
-//! Configuración del servidor mediante variables de entorno.
+ //! Configuración del servidor mediante variables de entorno.
 //!
 //! No hay valores por defecto para secretos: si falta `DATABASE_URL` o
 //! `SECRET_PEPPER`, el servidor no arranca.
@@ -33,10 +33,8 @@ impl Config {
         // Render inyecta PORT; tiene prioridad sobre BIND_ADDR.
         let bind = match env::var("PORT") {
             Ok(port) => format!("0.0.0.0:{}", port.trim()),
-            rr(_) => env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string()),
-        }; 
-
-
+            Err(_) => env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string()),
+        };
         let admin_token = env::var("ADMIN_TOKEN")
             .ok()
             .filter(|t| !t.trim().is_empty());
