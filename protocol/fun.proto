@@ -1,0 +1,225 @@
+// FUN FUN v0.1 — Protocolo de comunicación (R1)
+//
+// Formato binario: Protocol Buffers sobre HTTPS (transporte cifrado por TLS;
+// el formato NO es una forma de cifrado). Definiciones compartidas entre el
+// servidor Rust (prost) y la app Android (protobuf-lite).
+//
+// Versionado del protocolo: cada petición HTTP incluye la cabecera
+//   X-Fun-Protocol: 1
+// El servidor rechaza con 400 cualquier versión desconocida.
+// Los errores HTTP se devuelven en JSON: {"code": "...", "message": "..."}.
+
+syntax = "proto3";
+
+package funfun.v1;
+
+option java_package = "com.funfun.app.proto";
+option java_multiple_files = true;
+
+// ---------- Identidad anónima (FUN IDENTITY R1) ----------
+
+message User {
+  string id = 1;
+  string display_name = 2;
+  bool is_custom_name = 3;
+  int64 created_at_unix = 4;
+}
+
+message IdentityResponse {
+  User user = 1;
+  string session_token = 2;      // token opaco; se guarda cifrado en el dispositivo
+  int64 session_expires_unix = 3;
+  string recovery_key = 4;       // clave de recuperación; se muestra UNA vez
+}
+
+message CreateIdentityRequest {
+  string client_nonce = 1;       // opaco; el servidor decide el nombre
+}
+
+message RestoreIdentityRequest {
+  string recovery_key = 1;       // formato xxxx-xxxx-xxxx-xxxx
+}
+
+message UpdateNameRequest {
+  string display_name = 1;       // nombre personalizado (3-24 caracteres)
+}
+
+message RotateSessionRequest {}
+
+message SessionResponse {
+  string session_token = 1;
+  int64 expires_unix = 2;
+}
+
+// ---------- Publicaciones (FUNACIÓN R1) ----------
+
+message Post {
+  string id = 1;
+  string author_id = 2;
+  string author_name = 3;
+  string content = 4;
+  int64 created_at_unix = 5;
+  int64 edited_at_unix = 6;      // 0 = no editada
+  int32 upvotes = 7;
+  int32 downvotes = 8;
+  int32 comment_count = 9;
+  int32 my_vote = 10;            // -1, 0 o 1 (según el votante autenticado)
+}
+
+message CreatePostRequest {
+  string content = 1;            // máx. POST_MAX_CHARS (por defecto 2000)
+  string idempotency_key = 2;    // evita duplicados por reintentos de red
+}
+
+message EditPostRequest {
+  string post_id = 1;
+  string content = 2;
+}
+
+message ListPostsRequest {
+  string cursor = 1;             // paginación por cursor (opaca)
+  int32 limit = 2;               // 1-50 (servidor ajusta)
+}
+
+message ListPostsResponse {
+  repeated Post posts = 1;
+  string next_cursor = 2;
+  bool has_more = 3;
+  int32 online_users = 4;        // contador real de presencia
+}
+
+// ---------- Comentarios (FUN COMMENTS R1) ----------
+
+message Comment {
+  string id = 1;
+  string post_id = 2;
+  string parent_id = 3;          // vacío = comentario raíz (1 nivel de respuestas)
+  string author_id = 4;
+  string author_name = 5;
+  string content = 6;            // vacío si deleted = true
+  int64 created_at_unix = 7;
+  bool deleted = 8;
+}
+
+message CreateCommentRequest {
+  string post_id = 1;
+  string parent_id = 2;          // opcional
+  string content = 3;            // máx. COMMENT_MAX_CHARS (por defecto 500)
+  string idempotency_key = 4;
+}
+
+message ListCommentsRequest {
+  string post_id = 1;
+  string cursor = 2;
+  int32 limit = 3;               // 1-100 (servidor ajusta)
+}
+
+message ListCommentsResponse {
+  repeated Comment comments = 1;
+  string next_cursor = 2;
+  bool has_more = 3;
+}
+
+// ---------- Votos (FUN VOTE R1) ----------
+
+message VoteRequest {
+  string post_id = 1;
+  int32 value = 2;               // 1, 0 (retirar) o -1
+}
+
+// ---------- Social (FUN GUARD R1) ----------
+
+enum TargetType {
+  TARGET_TYPE_UNSPECIFIED = 0;
+  TARGET_TYPE_POST = 1;
+  TARGET_TYPE_COMMENT = 2;
+}
+
+message ReportRequest {
+  TargetType target_type = 1;
+  string target_id = 2;
+  int32 reason = 3;              // 1 spam, 2 acoso, 3 ofensivo, 4 menor de edad, 5 otro
+}
+
+message BlockRequest {
+  string user_id = 1;
+}
+
+message ListBlocksResponse {
+  repeated User users = 1;
+}
+
+// ---------- Presencia ----------
+
+message PresenceResponse {
+  int32 online_users = 1;
+}
+
+// ---------- WebSockets (tiempo real) ----------
+
+message WsClientFrame {
+  oneof frame {
+    string auth_token = 1;       // primer frame obligatorio tras conectar
+    bool ping = 2;               // heartbeat + presencia
+  }
+}
+
+message WsServerFrame {
+  oneof frame {
+    int32 online_users = 1;      // difusión periódica
+    bool pong = 2;
+    WsError error = 3;
+  }
+}
+
+message WsError {
+  int32 code = 1;
+  string message = 2;
+}
+
+// ---------- Moderación (solo servidor; privilegios vía ADMIN_TOKEN) ----------
+
+message AdminReport {
+  string id = 1;
+  TargetType target_type = 2;
+  string target_id = 3;
+  int32 reason = 4;
+  string status = 5;
+  string reporter_id = 6;
+  string content_preview = 7;
+  string author_id = 8;
+  int64 created_at_unix = 9;
+}
+
+message ListReportsRequest {
+  string status = 1;             // "", open, reviewed, actioned, dismissed
+}
+
+message ListReportsResponse {
+  repeated AdminReport reports = 1;
+}
+
+message SetReportStatusRequest {
+  string report_id = 1;
+  string status = 2;
+}
+
+message AdminDeleteRequest {
+  TargetType target_type = 1;
+  string target_id = 2;
+  string reason = 3;
+}
+
+message AdminBanRequest {
+  string user_id = 1;
+  string reason = 2;
+  int64 until_unix = 3;          // 0 = permanente
+}
+
+message AdminUnbanRequest {
+  string user_id = 1;
+}
+
+// ---------- Misceláneo ----------
+
+message Empty {}
