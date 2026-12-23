@@ -57,11 +57,11 @@ fun Modifier.funShadow(offset: Dp = 6.dp): Modifier = drawBehind {
 @Composable
 fun FunButton(
     text: String,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     variant: FunButtonVariant = FunButtonVariant.YELLOW,
     pressedHaptics: Boolean = false,
+    onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()

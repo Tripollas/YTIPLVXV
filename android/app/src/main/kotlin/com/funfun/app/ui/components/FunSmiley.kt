@@ -41,17 +41,20 @@ fun FunSmiley(
     val blink by blinkTransition.animateFloat(
         initialValue = 1f,
         targetValue = 1f,
+        // InfiniteTransition exige InfiniteRepeatableSpec en ambas ramas.
         animationSpec = if (reducedMotion) {
-            tween(1000)
+            infiniteRepeatable(tween(1000))
         } else {
-            keyframes {
-                durationMillis = 3400
-                1f at 0
-                1f at 2350
-                0.06f at 2500
-                1f at 2650
-                1f at 3400
-            }
+            infiniteRepeatable(
+                keyframes {
+                    durationMillis = 3400
+                    1f at 0
+                    1f at 2350
+                    0.06f at 2500
+                    1f at 2650
+                    1f at 3400
+                },
+            )
         },
         label = "blink",
     )
@@ -60,7 +63,7 @@ fun FunSmiley(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = if (reducedMotion) {
-            tween(1000)
+            infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse)
         } else {
             infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Reverse)
         },
@@ -71,7 +74,7 @@ fun FunSmiley(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = if (reducedMotion) {
-            tween(1000)
+            infiniteRepeatable(tween(1000, easing = LinearEasing))
         } else {
             infiniteRepeatable(tween(1400, easing = LinearEasing))
         },

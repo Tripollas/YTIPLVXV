@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.funfun.app.data.ApiException
 import com.funfun.app.data.CommentUi
 import com.funfun.app.data.PostUi
+import com.funfun.app.data.toEntity
+import com.funfun.app.data.toUi
 import com.funfun.app.di.AppContainer
 import com.funfun.app.proto.IdentityResponse
 import com.funfun.app.proto.TargetType
@@ -25,9 +27,10 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** Mensajes de error amables (nunca tecnicismos). */
-fun friendlyError(e: Exception): String = when (val api = e as? ApiException) {
-    null -> "No hay conexión con FUN FUN. Revisa tu internet e inténtalo de nuevo."
-    else -> when (api.code) {
+fun friendlyError(e: Exception): String {
+    val api = e as? ApiException
+        ?: return "No hay conexión con FUN FUN. Revisa tu internet e inténtalo de nuevo."
+    return when (api.code) {
         "rate_limited" -> "Vas demasiado rápido. Espera un momento e inténtalo de nuevo."
         "banned" -> api.message
         "not_found" -> "Eso ya no existe."

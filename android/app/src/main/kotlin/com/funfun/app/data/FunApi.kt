@@ -75,16 +75,17 @@ class FunApi {
         return builder.build()
     }
 
-    private suspend fun <T> execute(request: Request, parser: (ByteString) -> T): T =
+    private suspend fun <T> execute(request: Request, parser: (ByteArray) -> T): T =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             client.newCall(request).execute().use { response ->
+                val body = response.body ?: throw errorFrom(response)
                 if (!response.isSuccessful) throw errorFrom(response)
-                parser(response.body.bytes().toByteString())
+                parser(body.bytes())
             }
         }
 
     private fun errorFrom(response: Response): ApiException {
-        val body = runCatching { response.body.string() }.getOrNull().orEmpty()
+        val body = runCatching { response.body?.string() }.getOrNull().orEmpty()
         val code = runCatching { JSONObject(body).getString("code") }.getOrDefault("internal")
         val message = runCatching { JSONObject(body).getString("message") }
             .getOrDefault("No se pudo completar la operación")
@@ -262,7 +263,7 @@ class FunApi {
         return client.newWebSocket(
             Request.Builder().url(url).build(),
             object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket) {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
                     val auth = WsClientFrame.newBuilder().setAuthToken(token).build()
                     webSocket.send(auth.toByteArray().toByteString())
                 }

@@ -1,6 +1,7 @@
 package com.funfun.app.data
 
 import com.funfun.app.proto.Comment
+import com.funfun.app.proto.Post
 
 /** Modelos de UI + mapeadores desde protobuf y Room. */
 data class PostUi(
