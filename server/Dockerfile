@@ -1,5 +1,5 @@
 # FUN FUN v0.1 — imagen del servidor (multi-stage, optimizada para Render)
-FROM rust:1.82-slim AS builder
+FROM rust:1.100-slim-bookworm AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
@@ -7,7 +7,7 @@ COPY protocol /build/protocol
 COPY database /build/database
 COPY server /build/server
 WORKDIR /build/server
-RUN cargo build --release
+RUN cargo build --release --locked
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
