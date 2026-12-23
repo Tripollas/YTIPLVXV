@@ -1,6 +1,6 @@
 # PROGRESS.md — Estado de FUN FUN v0.1
 
-Última actualización: al cierre de la reconstrucción v0.1 (Foundation).
+Última actualización: 2026-12-23 — CI completo en verde (build, tests, lint y release con R8 verificados en GitHub Actions).
 
 ## Implementado (código real en main)
 
@@ -18,7 +18,7 @@
 
 - [x] **Servidor verificado localmente con toolchain real** (Rust 1.100 + protoc 25.3 + PostgreSQL 16.4 portable): `cargo fmt --check` OK, `cargo clippy --all-targets -- -D warnings` OK, `cargo build --release` OK, **`cargo test` 20/20 OK** (detalle y bugs encontrados en `docs/TESTING.md`).
 - [x] Correcciones aplicadas a partir de esa verificación: sqlx 0.7→0.8 (0.7 ya no compila en Rust estable), límite físico de display_name (los nombres generados llegan a ~31 chars), 403 `banned` explícito al suspender.
-- [ ] CI pendiente de ejecución en verde para el job **Android** (sin SDK en el sandbox; build/lint/APK se validan en GitHub Actions). Fix aplicado: eliminado `android-actions/setup-android@v3` (su sdkmanager fijo intenta instalar el paquete legacy `tools`, que Google ya retiró del repositorio → `exit code 1` con las imágenes actuales del runner); se usa el SDK Android preinstalado del runner con las licencias aceptadas.
+- [x] **CI en verde para los 3 jobs** (verificado en GitHub Actions, run 51452479357 sobre `93da252`): Servidor Rust (fmt, clippy, build, tests con PostgreSQL), Android (`assembleDebug` + `testDebugUnitTest` + `lintDebug` + `assembleRelease` con R8) y validación protoc. La primera compilación real de la app destapó errores que se corrigieron en 4 rondas versionadas: DSL Kotlin de `build.gradle.kts` (debug dentro de `buildTypes`, `import java.util.Base64`, extensor `proto` del plugin 0.9.4), `Icons.Filled.ThumbDown` fuera de `material-icons-core` (ThumbUp rotado 180°), parser protobuf con `ByteArray` (no okio.ByteString), firma de `WebSocketListener.onOpen`, nulabilidad de `ApiException.message`, specs `InfiniteRepeatableSpec` en `FunSmiley`, paquetes correctos (`material3.pulltorefresh.PullToRefreshBox`, `androidx.lifecycle.viewmodel.compose.viewModel`, `ui.graphics.RectangleShape`→`RoundedCornerShape(0)` para `Shapes` de material3) y `-dontwarn com.google.errorprone.annotations.**` para R8 (Tink). Nota: `android-actions/setup-android@v3` quedó eliminado del workflow (su sdkmanager fijo instala el paquete legacy `tools`, ya retirado por Google); se usa el SDK preinstalado del runner. La subida del APK como artifact es no-fatal con retención de 7 días porque la cuota de almacenamiento de artifacts es por cuenta y estaba llena (se recalcula cada 6-12 h): el APK puede no aparecer en el run hasta que la cuota se libere.
 - [ ] Capturas de pantalla y medidas de rendimiento: requieren dispositivo/emulador (no se inventan).
 
 ## Pendiente / decisiones documentadas (v0.2+)
