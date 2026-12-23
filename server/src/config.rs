@@ -33,9 +33,8 @@ impl Config {
         // Render inyecta PORT; tiene prioridad sobre BIND_ADDR.
         let bind = match env::var("PORT") {
             Ok(port) => format!("0.0.0.0:{}", port.trim()),
-            Err(_) => env::var("BIND_ADDR")
-                .unwrap_or_else(|_| "0.0.0.0:8080".to_string()),
-        };
+            rr(_) => env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string()),
+        }; 
 
 
         let admin_token = env::var("ADMIN_TOKEN")
