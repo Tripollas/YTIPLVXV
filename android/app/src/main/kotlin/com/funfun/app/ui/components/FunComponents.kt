@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -258,7 +258,8 @@ fun VoteButtons(
             onClick = { onVote(1) },
         )
         VoteBox(
-            icon = { Icon(Icons.Filled.ThumbDown, contentDescription = "Votar negativo", tint = FunColors.Black) },
+            // material-icons-core no incluye ThumbDown: se rota ThumbUp 180°.
+            icon = { Icon(Icons.Filled.ThumbUp, contentDescription = "Votar negativo", tint = FunColors.Black, modifier = Modifier.rotate(180f)) },
             count = post.downvotes,
             active = post.myVote == -1,
             scale = scale,

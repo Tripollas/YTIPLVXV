@@ -1,3 +1,6 @@
+import java.util.Base64
+import com.google.protobuf.gradle.proto
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -23,18 +26,13 @@ android {
         buildConfigField("int", "PROTOCOL_VERSION", "1")
     }
 
-    debug {
-        // El emulador de Android accede al servidor local como 10.0.2.2.
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080\"")
-    }
-
     signingConfigs {
         create("release") {
             // Firma de producción vía secretos externos (NUNCA keystore en el repo).
             val keystoreB64 = System.getenv("FUNFUN_KEYSTORE_BASE64")
             if (!keystoreB64.isNullOrBlank()) {
                 val keystoreFile = File.createTempFile("funfun", ".jks").apply {
-                    writeBytes(java.util.Base64.getDecoder().decode(keystoreB64))
+                    writeBytes(Base64.getDecoder().decode(keystoreB64))
                     deleteOnExit()
                 }
                 storeFile = keystoreFile
@@ -46,6 +44,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // El emulador de Android accede al servidor local como 10.0.2.2.
+            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080\"")
+        }
+
         release {
             isMinifyEnabled = true          // R8: ofuscación y reducción
             isShrinkResources = true        // recursos sin usar fuera
@@ -72,8 +75,10 @@ android {
     }
     sourceSets {
         getByName("main") {
+            // Extensor `proto` del plugin com.google.protobuf (0.9.x): añade el
+            // directorio donde vive el fun.proto compartido del repo.
             proto {
-                srcDir("../../protocol") // el .proto compartido vive en protocol/
+                srcDir("../../protocol")
             }
         }
     }
