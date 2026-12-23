@@ -1,4 +1,3 @@
-
 //! Configuración del servidor mediante variables de entorno.
 //!
 //! No hay valores por defecto para secretos: si falta `DATABASE_URL` o
