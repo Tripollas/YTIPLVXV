@@ -69,7 +69,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      # No usamos android-actions/setup-android: con las imágenes actuales del
+      # runner su sdkmanager fijo intenta instalar el paquete legacy `tools`,
+      # que ya no existe en el repositorio de Google (fallo "exit code 1").
+      # El runner ubuntu-latest trae el SDK Android preinstalado con las
+      # licencias aceptadas; AGP descarga automáticamente lo que falte.
+      - name: Aceptar licencias del SDK Android preinstalado
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
       - name: Instalar Gradle 8.7
         uses: gradle/actions/setup-gradle@v3

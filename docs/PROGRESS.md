@@ -18,7 +18,7 @@
 
 - [x] **Servidor verificado localmente con toolchain real** (Rust 1.100 + protoc 25.3 + PostgreSQL 16.4 portable): `cargo fmt --check` OK, `cargo clippy --all-targets -- -D warnings` OK, `cargo build --release` OK, **`cargo test` 20/20 OK** (detalle y bugs encontrados en `docs/TESTING.md`).
 - [x] Correcciones aplicadas a partir de esa verificación: sqlx 0.7→0.8 (0.7 ya no compila en Rust estable), límite físico de display_name (los nombres generados llegan a ~31 chars), 403 `banned` explícito al suspender.
-- [ ] CI pendiente de ejecución en verde para el job **Android** (sin SDK en el sandbox; build/lint/APK se validan en GitHub Actions).
+- [ ] CI pendiente de ejecución en verde para el job **Android** (sin SDK en el sandbox; build/lint/APK se validan en GitHub Actions). Fix aplicado: eliminado `android-actions/setup-android@v3` (su sdkmanager fijo intenta instalar el paquete legacy `tools`, que Google ya retiró del repositorio → `exit code 1` con las imágenes actuales del runner); se usa el SDK Android preinstalado del runner con las licencias aceptadas.
 - [ ] Capturas de pantalla y medidas de rendimiento: requieren dispositivo/emulador (no se inventan).
 
 ## Pendiente / decisiones documentadas (v0.2+)
