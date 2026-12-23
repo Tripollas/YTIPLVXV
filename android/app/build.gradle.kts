@@ -22,7 +22,7 @@ android {
 
         // URL del servidor FUN FUN. ANTES de compilar una release de verdad,
         // cambia este valor por la URL real de Render (ver docs/DEPLOY_RENDER.md).
-        buildConfigField("String", "API_BASE_URL", "\"https://CAMBIA-ESTO.onrender.com\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://ytiplvxv.onrender.com\"")
         buildConfigField("int", "PROTOCOL_VERSION", "1")
     }
 
