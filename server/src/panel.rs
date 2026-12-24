@@ -46,7 +46,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/devicebans", post(add_device_ban))
         .route("/api/devicebans/:hash", delete(remove_device_ban))
         .route("/api/killswitch", post(set_kill_switch))
-        .route("/api/announcements", get(announcements_list).post(announcement_create))
+        .route(
+            "/api/announcements",
+            get(announcements_list).post(announcement_create),
+        )
         .route(
             "/api/announcements/:id",
             patch(announcement_toggle).delete(announcement_delete),
@@ -149,7 +152,8 @@ async fn bootstrap(
         .await?;
     if root.is_some() {
         return Err(FunError::Forbidden(
-            "ya existe un administrador raíz: gestiona los administradores desde el panel".to_string(),
+            "ya existe un administrador raíz: gestiona los administradores desde el panel"
+                .to_string(),
         ));
     }
     let key = body.recovery_key.trim().to_lowercase().replace(' ', "");
@@ -195,7 +199,9 @@ async fn login(
 
     let key = body.recovery_key.trim().to_lowercase().replace(' ', "");
     if key.len() != 19 {
-        return Err(FunError::Unauthorized("credenciales no válidas".to_string()));
+        return Err(FunError::Unauthorized(
+            "credenciales no válidas".to_string(),
+        ));
     }
     let hash = auth::hash_secret(&state.0.cfg.secret_pepper, &key);
     let admin: Option<(Uuid, String, String)> = sqlx::query_as(
@@ -208,7 +214,9 @@ async fn login(
     .fetch_optional(&state.0.pool)
     .await?;
     let Some((user_id, display_name, role)) = admin else {
-        return Err(FunError::Unauthorized("credenciales no válidas".to_string()));
+        return Err(FunError::Unauthorized(
+            "credenciales no válidas".to_string(),
+        ));
     };
 
     // Token opaco de 256 bits; en BD solo su hash. Expiración corta.
@@ -225,7 +233,8 @@ async fn login(
     .await?;
     log_action(&state, user_id, "panel_login", "panel", user_id, None).await?;
 
-    let expires = OffsetDateTime::now_utc() + time::Duration::hours(state.0.cfg.admin_session_hours);
+    let expires =
+        OffsetDateTime::now_utc() + time::Duration::hours(state.0.cfg.admin_session_hours);
     Ok(Json(json!({
         "token": token,
         "role": role,
@@ -428,7 +437,12 @@ async fn delete_content(
 ) -> FunResult<Json<Value>> {
     let admin = require_session(&state, &headers).await?;
     let target_id = parse_uuid(&body.target_id)?;
-    let reason = match body.reason.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+    let reason = match body
+        .reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
         Some(r) => Some(clean_text(r, 200)?),
         None => None,
     };
@@ -495,7 +509,11 @@ async fn delete_content(
             )
             .await?;
         }
-        _ => return Err(FunError::BadRequest("tipo de objetivo no válido".to_string())),
+        _ => {
+            return Err(FunError::BadRequest(
+                "tipo de objetivo no válido".to_string(),
+            ))
+        }
     }
     Ok(Json(json!({"ok": true})))
 }
@@ -565,7 +583,9 @@ async fn bans_list(State(state): State<AppState>, headers: HeaderMap) -> FunResu
             })
         })
         .collect();
-    Ok(Json(json!({"users": users, "ips": ips, "devices": devices})))
+    Ok(Json(
+        json!({"users": users, "ips": ips, "devices": devices}),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -671,7 +691,15 @@ async fn add_ip_ban(
     .fetch_one(&state.0.pool)
     .await?;
     state.0.blacklist.load(&state.0.pool).await;
-    log_action(&state, admin.user_id, "add_ip_ban", "ip_ban", id, Some(&cidr)).await?;
+    log_action(
+        &state,
+        admin.user_id,
+        "add_ip_ban",
+        "ip_ban",
+        id,
+        Some(&cidr),
+    )
+    .await?;
     Ok(Json(json!({"ok": true, "id": id.to_string()})))
 }
 
@@ -691,7 +719,15 @@ async fn remove_ip_ban(
         return Err(FunError::NotFound);
     }
     state.0.blacklist.load(&state.0.pool).await;
-    log_action(&state, admin.user_id, "remove_ip_ban", "ip_ban", ban_id, None).await?;
+    log_action(
+        &state,
+        admin.user_id,
+        "remove_ip_ban",
+        "ip_ban",
+        ban_id,
+        None,
+    )
+    .await?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -727,8 +763,15 @@ async fn add_device_ban(
     .execute(&state.0.pool)
     .await?;
     state.0.blacklist.load(&state.0.pool).await;
-    log_action(&state, admin.user_id, "add_device_ban", "device_ban", Uuid::nil(), Some(&hash))
-        .await?;
+    log_action(
+        &state,
+        admin.user_id,
+        "add_device_ban",
+        "device_ban",
+        Uuid::nil(),
+        Some(&hash),
+    )
+    .await?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -779,9 +822,23 @@ async fn set_kill_switch(
         .0
         .kill
         .store(body.enabled, std::sync::atomic::Ordering::Relaxed);
-    let detail = match body.reason.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
-        Some(r) => format!("{}: {r}", if body.enabled { "pausado" } else { "reanudado" }),
-        None => if body.enabled { "pausado".to_string() } else { "reanudado".to_string() },
+    let detail = match body
+        .reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
+        Some(r) => format!(
+            "{}: {r}",
+            if body.enabled { "pausado" } else { "reanudado" }
+        ),
+        None => {
+            if body.enabled {
+                "pausado".to_string()
+            } else {
+                "reanudado".to_string()
+            }
+        }
     };
     log_action(
         &state,
@@ -840,14 +897,15 @@ async fn announcement_create(
     let admin = require_session(&state, &headers).await?;
     let text = clean_text(&body.text, 500)?;
     if text.chars().count() < 4 {
-        return Err(FunError::BadRequest("el anuncio es demasiado corto".to_string()));
+        return Err(FunError::BadRequest(
+            "el anuncio es demasiado corto".to_string(),
+        ));
     }
     let expires = match body.expires_unix {
-        Some(unix) if unix > 0 => {
-            Some(OffsetDateTime::from_unix_timestamp(unix).map_err(|_| {
-                FunError::BadRequest("fecha de caducidad no válida".to_string())
-            })?)
-        }
+        Some(unix) if unix > 0 => Some(
+            OffsetDateTime::from_unix_timestamp(unix)
+                .map_err(|_| FunError::BadRequest("fecha de caducidad no válida".to_string()))?,
+        ),
         _ => None,
     };
     let (id,): (Uuid,) = sqlx::query_as(
@@ -897,7 +955,11 @@ async fn announcement_toggle(
     log_action(
         &state,
         admin.user_id,
-        if body.active { "enable_announcement" } else { "disable_announcement" },
+        if body.active {
+            "enable_announcement"
+        } else {
+            "disable_announcement"
+        },
         "announcement",
         ann_id,
         None,
@@ -982,10 +1044,20 @@ async fn word_add(
     .fetch_optional(&state.0.pool)
     .await?;
     let Some((id,)) = inserted else {
-        return Err(FunError::Conflict("esa palabra ya está en el filtro".to_string()));
+        return Err(FunError::Conflict(
+            "esa palabra ya está en el filtro".to_string(),
+        ));
     };
     state.0.words.load(&state.0.pool).await;
-    log_action(&state, admin.user_id, "add_word", "word_filter", id, Some(&word)).await?;
+    log_action(
+        &state,
+        admin.user_id,
+        "add_word",
+        "word_filter",
+        id,
+        Some(&word),
+    )
+    .await?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -1005,7 +1077,15 @@ async fn word_delete(
         return Err(FunError::NotFound);
     }
     state.0.words.load(&state.0.pool).await;
-    log_action(&state, admin.user_id, "remove_word", "word_filter", word_id, None).await?;
+    log_action(
+        &state,
+        admin.user_id,
+        "remove_word",
+        "word_filter",
+        word_id,
+        None,
+    )
+    .await?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -1023,9 +1103,7 @@ async fn admins_list(State(state): State<AppState>, headers: HeaderMap) -> FunRe
     .await?;
     let list: Vec<Value> = rows
         .into_iter()
-        .map(|(id, name, role)| {
-            json!({"id": id.to_string(), "display_name": name, "role": role})
-        })
+        .map(|(id, name, role)| json!({"id": id.to_string(), "display_name": name, "role": role}))
         .collect();
     Ok(Json(json!({"admins": list})))
 }

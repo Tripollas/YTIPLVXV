@@ -1885,15 +1885,13 @@ async fn panel_flujo_completo_de_administracion() {
     )
     .await;
     assert_eq!(resp.status().as_u16(), 200, "crear anuncio");
-    let feed: ListPostsResponse = pb(
-        client()
-            .get(format!("{base}/v1/posts?limit=10"))
-            .header("X-Fun-Protocol", "1")
-            .header("Authorization", format!("Bearer {}", otro.session_token))
-            .send()
-            .await
-            .unwrap(),
-    )
+    let feed: ListPostsResponse = pb(client()
+        .get(format!("{base}/v1/posts?limit=10"))
+        .header("X-Fun-Protocol", "1")
+        .header("Authorization", format!("Bearer {}", otro.session_token))
+        .send()
+        .await
+        .unwrap())
     .await;
     assert_eq!(feed.announcements.len(), 1, "el anuncio viaja en el feed");
     assert!(feed.announcements[0].text.contains("Mantenimiento"));
