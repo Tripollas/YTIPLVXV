@@ -67,9 +67,11 @@ Cambios solicitados por el propietario tras el primer despliegue real:
     atacantes que rotan claves) y gana tests unitarios con reloj inyectado.
   - Tests de integración nuevos: ráfaga, horda per-IP, buckets por
     X-Forwarded-For, límite de identidades por IP y límite de renombrado.
-- **Ofuscación del APK**: `-repackageclasses 'a'` + `-allowaccessmodification`
-  + `-removeattributes SourceFile, LineNumberTable`; la URL del servidor ya no
-  es una constante (se reconstruye en runtime desde `Endpoint.kt`, generado
+- **Ofuscación del APK**: `-repackageclasses 'a'` +
+  `-allowaccessmodification` (R8 ya elimina SourceFile/LineNumberTable por
+  defecto; `-removeattributes` no existe en R8 y se retiró); la URL del
+  servidor ya no es una constante (se reconstruye en runtime desde
+  `Endpoint.kt`, generado
   por `scripts/gen_endpoint.py`; `BuildConfig.API_BASE_URL` queda vacío en
   release). Ver limitación honesta en SECURITY.md (TLS/SNI).
 - **Bugfix Android**: el retroceso de reconexión del WebSocket ya se reinicia

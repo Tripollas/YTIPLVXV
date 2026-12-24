@@ -5,15 +5,15 @@
 #   un decompilador no puede reconstruir la estructura del proyecto.
 # - -allowaccessmodification: permite ampliar visibilidad para renombrar y
 #   fusionar más clases (más ofuscación, menos tamaño).
-# - -removeattributes: elimina SourceFile/LineNumberTable — los stack traces
-#   de un APK filtrado no revelan nombres de archivos ni líneas.
+# - R8 elimina por defecto SourceFile y LineNumberTable (no se piden en
+#   -keepattributes): los stack traces de un APK filtrado no revelan
+#   nombres de archivos ni líneas. Nota: -removeattributes NO existe en R8.
 # - El endpoint del servidor no es una constante: lo reconstruye Endpoint.kt
 #   en runtime desde fragmentos codificados.
 
 -keepattributes Exceptions, Signature, *Annotation*, InnerClasses, EnclosingMethod
 -repackageclasses 'a'
 -allowaccessmodification
--removeattributes SourceFile, LineNumberTable
 
 # Protocol Buffers lite
 -dontwarn com.google.protobuf.**

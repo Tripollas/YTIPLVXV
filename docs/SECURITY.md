@@ -16,10 +16,10 @@ guarda credenciales propias de forma cifrada y nunca contiene secretos globales.
 
 - R8 activado (`isMinifyEnabled` + `isShrinkResources`): ofuscación y poda.
 - Ofuscación endurecida: `-repackageclasses 'a'` aplana los paquetes de la
-  app (un decompilador no reconstruye la estructura del proyecto),
-  `-allowaccessmodification` maximiza renombrados/fusiones y
-  `-removeattributes SourceFile, LineNumberTable` elimina nombres de archivo
-  y líneas de los stack traces.
+  app (un decompilador no reconstruye la estructura del proyecto) y
+  `-allowaccessmodification` maximiza renombrados/fusiones. R8 elimina por
+  defecto `SourceFile`/`LineNumberTable` (no se piden en `-keepattributes`):
+  los stack traces de un APK filtrado no revelan archivos ni líneas.
 - **Dirección del servidor oculta en el binario**: en release la URL no
   existe como constante (ni en `BuildConfig` ni en strings); se reconstruye
   en runtime desde fragmentos enteros codificados (`data/Endpoint.kt`,
