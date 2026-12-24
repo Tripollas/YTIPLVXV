@@ -152,3 +152,29 @@ cada capa funciona aunque las demás fallen.
   límites por IP, que son la capa que frena a un atacante con identidades
   desechables.
 - El observador de red del dispositivo sigue viendo el host por TLS/SNI.
+
+## FUN GUARD R2 — Panel de administración
+
+- **URL secreta y larga** (`ADMIN_PANEL_PATH`): el panel vive en una ruta
+  aleatoria de 64 caracteres, difícil de descubrir por sondeo. Honradez: ese
+  default vive en un repo PÚBLICO — en producción fija un valor privado en
+  las variables de entorno de Render. El secreto es una capa extra, no la
+  seguridad: la barrera real es el login.
+- **Login con doble verificación**: solo entra una identidad con rol
+  `admin`/`root` (tabla `users.role`) autenticada con SU clave de
+  recuperación. 5 intentos por IP y minuto, además de los límites per-IP
+  globales.
+- **Sesiones de panel separadas y cortas** (`admin_sessions`): token opaco
+  de 256 bits (solo su hash en BD), expira en 1-8 h, revocable con logout o
+  al quitar el rol. Independientes de las sesiones de la app.
+- **Bootstrap del raíz**: `POST /{ruta}/api/bootstrap` exige el ADMIN_TOKEN
+  del entorno Y la clave de recuperación, y solo funciona mientras no exista
+  raíz. Después, el raíz crea otros admins desde el panel.
+- **Auditoría con autor**: toda acción del panel registra `actor_id` en
+  `moderation_actions` (quién hizo qué y cuándo).
+- **Filtro de palabras anti-evasión**: las publicaciones y comentarios que
+  contienen una palabra filtrada reciben un error interno GENÉRICO,
+  indistinguible de un fallo real. El usuario no puede saber qué palabra lo
+  activó ni que existe un filtro probando variaciones.
+- **Anuncios**: `announcements` viaja dentro del feed (primera página); la
+  app solo lee (sin permisos especiales).

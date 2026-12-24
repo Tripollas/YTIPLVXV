@@ -57,6 +57,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.funfun.app.data.PostUi
 import com.funfun.app.di.AppContainer
+import com.funfun.app.ui.AnnouncementUi
 import com.funfun.app.ui.FeedViewModel
 import com.funfun.app.ui.MAX_POST_CHARS
 import com.funfun.app.ui.components.FunAvatar
@@ -80,6 +81,7 @@ fun FeedScreen(container: AppContainer) {
 
     val ui by vm.ui.collectAsState()
     val posts by vm.posts.collectAsState()
+    val announcements by vm.announcements.collectAsState()
     val onlineUsers by vm.onlineUsers.collectAsState()
     val identityName by vm.identityName.collectAsState()
     val reducedMotion by vm.reducedMotion.collectAsState()
@@ -216,6 +218,12 @@ fun FeedScreen(container: AppContainer) {
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // Anuncios oficiales (FUN BROADCAST): tarjetas fijas arriba del feed.
+                    if (!ui.initialLoading) {
+                        items(announcements, key = { "ann-${it.id}" }) { ann ->
+                            AnnouncementCard(ann)
+                        }
+                    }
                     if (ui.initialLoading) {
                         item { FunLoading(Modifier.fillMaxWidth().padding(top = 32.dp), reducedMotion) }
                     } else if (ui.connectionError && posts.isEmpty()) {
@@ -268,6 +276,21 @@ fun FeedScreen(container: AppContainer) {
             hapticsEnabled = hapticsEnabled,
             onDismiss = { showSettings = false },
         )
+    }
+}
+
+/** Tarjeta de anuncio oficial (FUN BROADCAST): borde grueso, estilo propio. */
+@Composable
+private fun AnnouncementCard(ann: AnnouncementUi) {
+    FunCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(4.dp)) {
+            Text(
+                "📣 ANUNCIO OFICIAL",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(ann.text, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 

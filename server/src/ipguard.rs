@@ -100,6 +100,12 @@ pub async fn enforce(
     };
 
     if !state.0.limiter.check(&key, max, Duration::from_secs(60)) {
+        // Contador operativo para el panel (tasa de cortes 429).
+        state
+            .0
+            .metrics
+            .requests_429
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut retry = HeaderMap::new();
         retry.insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
         let body = json!({

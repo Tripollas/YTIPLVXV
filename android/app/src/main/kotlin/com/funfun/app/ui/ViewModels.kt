@@ -37,6 +37,9 @@ fun friendlyError(e: Exception): String {
         "not_found" -> "Eso ya no existe."
         "conflict" -> "Ya publicaste ese mismo contenido hace poco. Cambia el texto e inténtalo de nuevo."
         "maintenance" -> "Las publicaciones están pausadas un momento. Vuelve a intentarlo en un rato."
+        // Error genérico e indistinguible (filtro de palabras incluido): nunca
+        // se revela la causa para evitar tanteos.
+        "internal" -> "Se ha producido un error al enviar tu funa. Inténtalo de nuevo."
         else -> api.message
     }
 }
@@ -44,6 +47,9 @@ fun friendlyError(e: Exception): String {
 /** Máximo de caracteres por publicación (espejo del límite por defecto del servidor). */
 const val MAX_POST_CHARS = 2000
 const val MAX_COMMENT_CHARS = 500
+
+/** Anuncio oficial del feed (FUN BROADCAST): lo escribe el panel, la app solo lo lee. */
+data class AnnouncementUi(val id: String, val text: String)
 
 // =====================================================================
 // FUN IDENTITY R1
@@ -122,6 +128,8 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
     val ui: StateFlow<FeedUiState> = _ui.asStateFlow()
 
     val onlineUsers = MutableStateFlow(0)
+    /** Anuncios oficiales del feed (FUN BROADCAST): tarjetas fijas de solo lectura. */
+    val announcements = MutableStateFlow<List<AnnouncementUi>>(emptyList())
     val identityName = MutableStateFlow("")
     private var userId = ""
     val currentUserId: String get() = userId
@@ -164,6 +172,9 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
                 nextCursor = if (resp.hasMore) resp.nextCursor else null
                 hasMore = resp.hasMore
                 onlineUsers.value = resp.onlineUsers
+                announcements.value = resp.announcementsList.map {
+                    AnnouncementUi(it.id, it.text)
+                }
                 container.cache.replaceAll(resp.postsList.map { it.toUi().toEntity() })
                 _ui.value = _ui.value.copy(connectionError = false)
             } catch (e: Exception) {

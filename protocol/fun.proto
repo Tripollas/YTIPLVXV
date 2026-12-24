@@ -97,6 +97,15 @@ message ListPostsResponse {
   string next_cursor = 2;
   bool has_more = 3;
   int32 online_users = 4;        // contador real de presencia
+  repeated Announcement announcements = 5;  // tarjetas fijas (solo 1.ª página)
+}
+
+// Anuncio oficial (FUN BROADCAST): tarjeta fija al inicio del feed, solo
+// lectura para la app (lo escribe el panel de administración).
+message Announcement {
+  string id = 1;
+  string text = 2;
+  int64 created_at_unix = 3;
 }
 
 // ---------- Comentarios (FUN COMMENTS R1) ----------

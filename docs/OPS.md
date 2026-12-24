@@ -80,3 +80,45 @@ PGPASSWORD="<password>" pg_dump --no-owner --no-privileges \
   en la app ni en el repo.
 - Dependencias al día: Dependabot abre PRs semanales; `cargo audit` corre
   en CI (informativo).
+
+## 8. Panel de administración (FUN GUARD R2)
+
+### URL
+
+`https://ytiplvxv.onrender.com/<ADMIN_PANEL_PATH>/` — por defecto la ruta es
+larga y aleatoria, pero como este repositorio es público, fija una PROPIA en
+Render (Environment → `ADMIN_PANEL_PATH`, mínimo 16 caracteres
+alfanuméricos y guiones). Con eso el link deja de ser conocible.
+
+### Primer arranque (una sola vez)
+
+1. Crea tu identidad en la app y guarda la clave de recuperación.
+2. Abre el panel y en la pestaña **Sistema** → *Primer arranque*: pega tu
+   clave de recuperación y el `ADMIN_TOKEN` del servidor → crea el raíz.
+   (O por curl:)
+   ```bash
+   curl -X POST https://ytiplvxv.onrender.com/<RUTA>/api/bootstrap \
+     -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+     -d '{"recovery_key": "xxxx-xxxx-xxxx-xxxx"}'
+   ```
+3. Vuelve al login y entra con esa clave de recuperación. Sesión de 4 h.
+
+### Qué puedes hacer
+
+- **Panel**: en línea, posts/5 min, posts/hora, cortes 429, sospechosos.
+- **Reportes**: cola de moderación, borrar contenido, cambiar estado.
+- **Suspensiones**: ban de identidad (revoca sesiones + cascada dispositivo/IP),
+  bans de red CIDR y de dispositivo con expiración.
+- **Anuncios**: tarjetas fijas al inicio del feed, con activado/desactivado
+  y caducidad opcional.
+- **Filtro**: palabras que rechazan publicaciones con un error genérico
+  (el usuario ve "se ha producido un error al enviar tu funa").
+- **Sistema**: interruptor de emergencia; el raíz además gestiona otros
+  administradores (crear/quitar rol).
+
+### Seguridad del panel
+
+- Login: 5 intentos por IP y minuto + límites per-IP globales.
+- Sesión corta (1-8 h, `ADMIN_SESSION_HOURS`), revocación al salir.
+- Todo audita en `moderation_actions` con `actor_id`.
+- El token de la app NO sirve en el panel y viceversa.

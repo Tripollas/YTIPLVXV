@@ -110,3 +110,27 @@ Respuesta completa al ataque de spam. Capas nuevas (ver SECURITY.md):
 
 Tests nuevos: PoW (valida, reusa y rechaza), duplicados, kill switch,
 ban de red, device binding y detector de velocidad.
+
+## FUN GUARD R2 — Panel de administración (2026-12-24, fase 2)
+
+Implementado el sistema de administración completo (fases 1-3 del plan):
+
+- **Rol en BD**: `users.role` (user/admin/root) + migración 0005 con
+  `admin_sessions`, `announcements`, `word_filter` y `actor_id` en la
+  auditoría.
+- **Panel web en URL secreta y larga** (`ADMIN_PANEL_PATH`, 64 chars
+  aleatorios por defecto): HTML embebido sin dependencias externas, servido
+  por el propio Rust en `/​<ruta>/`. Login con clave de recuperación de una
+  identidad admin/root, sesión corta (4 h por defecto) separada de la app,
+  5 logins por IP/minuto. Bootstrap del raíz con ADMIN_TOKEN + clave.
+- **Funciones**: métricas (online, posts/5min/hora, 429, sospechosos, totales),
+  cola de reportes, borrar contenido, suspensiones con cascada, bans CIDR y
+  de dispositivo, interruptor de emergencia, gestión de admins (solo raíz).
+- **Anuncios en el feed** (`announcements`): tarjetas fijas en la primera
+  página del feed (proto `Announcement` + campo 5 en `ListPostsResponse`);
+  la app las renderiza arriba del todo, solo lectura.
+- **Filtro de palabras**: rechazo con error interno GENÉRICO
+  ("se ha producido un error al enviar tu funa") — indistinguible de un
+  fallo real, sin revelar la causa (anti-tanteo). Cache en memoria.
+- Todo lo del panel audita con actor (`actor_id`).
+- Ramas: solo `main` (no existen más ramas).

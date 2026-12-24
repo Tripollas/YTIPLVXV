@@ -80,6 +80,8 @@ pub async fn list(
         Some(c) => Some(parse_cursor(&c)?),
         None => None,
     };
+    // Los anuncios oficiales solo viajan en la primera página.
+    let first_page = cursor.is_none();
 
     let rows: Vec<PostRow> = match cursor {
         Some((micro, id)) => {
@@ -115,11 +117,34 @@ pub async fn list(
         .map(|r| make_cursor(r.created_micro, r.id))
         .unwrap_or_default();
 
+    // Anuncios oficiales (FUN BROADCAST): tarjetas fijas al inicio del feed.
+    let announcements: Vec<Announcement> = if first_page {
+        let ann_rows: Vec<(String, String, i64)> = sqlx::query_as(
+            "SELECT id::text, text, (EXTRACT(EPOCH FROM created_at))::bigint \
+             FROM announcements WHERE active AND (expires_at IS NULL OR expires_at > now()) \
+             ORDER BY created_at DESC LIMIT 5",
+        )
+        .fetch_all(&state.0.pool)
+        .await
+        .unwrap_or_default();
+        ann_rows
+            .into_iter()
+            .map(|(id, text, created)| Announcement {
+                id,
+                text,
+                created_at_unix: created,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     Ok(encode(&ListPostsResponse {
         posts: rows.iter().map(PostRow::to_proto).collect(),
         next_cursor,
         has_more,
         online_users: state.0.presence.count(),
+        announcements,
     }))
 }
 
@@ -177,6 +202,13 @@ pub async fn create(
     crate::pow::verify(&state, &req.pow_challenge_id, req.pow_nonce)?;
 
     let content = clean_text(&req.content, state.0.cfg.post_max_chars)?;
+
+    // Filtro de palabras del panel: se devuelve un error interno GENÉRICO,
+    // idéntico al de un fallo real — el usuario no puede saber qué palabra
+    // lo activó probando variaciones (anti-evasión por tanteo).
+    if state.0.words.is_blocked(&content) {
+        return Err(FunError::Internal);
+    }
 
     let idem = req.idempotency_key.trim().to_string();
     if idem.len() > 128 {

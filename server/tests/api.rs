@@ -40,6 +40,9 @@ fn test_config(db: &str) -> Config {
         duplicate_window_seconds: 1_800,
         velocity_posts_per_minute: 1_000_000,
         kill_posts: false,
+        // Panel de administración (ruta secreta corta y fija para las pruebas).
+        admin_panel_path: "panel-de-prueba-0123456789abcdef".to_string(),
+        admin_session_hours: 4,
         max_db_connections: 5,
     }
 }
@@ -47,6 +50,9 @@ fn test_config(db: &str) -> Config {
 const TABLES: &[&str] = &[
     "ip_bans",
     "device_bans",
+    "admin_sessions",
+    "announcements",
+    "word_filter",
     "idempotency_keys",
     "votes",
     "comments",
@@ -1774,4 +1780,221 @@ async fn detector_de_velocidad_frena_rafagas_sostenidas() {
         .await
         .unwrap();
     expect_error(resp, 429, "rate_limited").await;
+}
+
+// ---------- FUN GUARD R2: panel de administración ----------
+
+/// URL base del panel para las pruebas (ruta secreta del config de test).
+fn panel(base: &str) -> String {
+    format!("{base}/panel-de-prueba-0123456789abcdef")
+}
+
+/// Helper JSON: POST al panel con (o sin) token de sesión.
+async fn panel_post(
+    base: &str,
+    path: &str,
+    body: serde_json::Value,
+    token: Option<&str>,
+) -> reqwest::Response {
+    let mut req = client()
+        .post(format!("{}/api/{path}", panel(base)))
+        .header("Content-Type", "application/json");
+    if let Some(t) = token {
+        req = req.header("Authorization", format!("Bearer {t}"));
+    }
+    req.json(&body).send().await.unwrap()
+}
+
+/// Helper JSON: GET al panel con token de sesión.
+async fn panel_get(base: &str, path: &str, token: &str) -> reqwest::Response {
+    client()
+        .get(format!("{}/api/{path}", panel(base)))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap()
+}
+
+/// El flujo completo del panel: bootstrap del raíz (doble verificación),
+/// login con clave de recuperación, anuncios visibles en el feed, filtro de
+/// palabras con error genérico, métricas y revocación de sesión al cerrar.
+#[tokio::test]
+async fn panel_flujo_completo_de_administracion() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app(true).await;
+    let admin = create_identity(&base).await;
+    let otro = create_identity(&base).await;
+
+    // 1. Sin rol, el login rechaza la clave de recuperación.
+    let resp = panel_post(
+        &base,
+        "login",
+        serde_json::json!({"recovery_key": admin.recovery_key}),
+        None,
+    )
+    .await;
+    expect_error(resp, 401, "unauthorized").await;
+
+    // 2. Bootstrap del raíz: exige el ADMIN_TOKEN y solo funciona una vez.
+    let resp = client()
+        .post(format!("{}/api/bootstrap", panel(&base)))
+        .header("Content-Type", "application/json")
+        .header("Authorization", "Bearer test-admin-token")
+        .json(&serde_json::json!({"recovery_key": admin.recovery_key}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200, "bootstrap crea el raíz");
+
+    // Repetirlo ya no funciona: existe raíz.
+    let resp = client()
+        .post(format!("{}/api/bootstrap", panel(&base)))
+        .header("Content-Type", "application/json")
+        .header("Authorization", "Bearer test-admin-token")
+        .json(&serde_json::json!({"recovery_key": otro.recovery_key}))
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 403, "forbidden").await;
+
+    // 3. Login correcto: token de panel + rol raíz.
+    let resp = panel_post(
+        &base,
+        "login",
+        serde_json::json!({"recovery_key": admin.recovery_key}),
+        None,
+    )
+    .await;
+    assert_eq!(resp.status().as_u16(), 200, "el raíz puede abrir sesión");
+    let login: serde_json::Value = resp.json().await.unwrap();
+    let token = login["token"].as_str().unwrap().to_string();
+    assert_eq!(login["role"], "root");
+
+    // 4. La página del panel se sirve en la ruta secreta.
+    let resp = client().get(panel(&base)).send().await.unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+    let html = resp.text().await.unwrap();
+    assert!(html.contains("FUN GUARD"), "debe servir el panel");
+
+    // 5. Anuncio: se crea desde el panel y aparece en el feed de la app.
+    let resp = panel_post(
+        &base,
+        "announcements",
+        serde_json::json!({"text": "Mantenimiento esta noche a las 3", "expires_unix": 0}),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(resp.status().as_u16(), 200, "crear anuncio");
+    let feed: ListPostsResponse = pb(
+        client()
+            .get(format!("{base}/v1/posts?limit=10"))
+            .header("X-Fun-Protocol", "1")
+            .header("Authorization", format!("Bearer {}", otro.session_token))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(feed.announcements.len(), 1, "el anuncio viaja en el feed");
+    assert!(feed.announcements[0].text.contains("Mantenimiento"));
+
+    // 6. Filtro de palabras: el post con la palabra recibe un error interno
+    //    GENÉRICO (indistinguible de un fallo real).
+    let resp = panel_post(
+        &base,
+        "words",
+        serde_json::json!({"word": "palabrota"}),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(resp.status().as_u16(), 200, "añadir palabra al filtro");
+
+    let mk = |content: &str| {
+        CreatePostRequest {
+            content: content.into(),
+            ..Default::default()
+        }
+        .encode_to_vec()
+    };
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", otro.session_token))
+        .body(mk("que PALABROTA más grande"))
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 500, "internal").await;
+
+    // Sin la palabra, publica normal.
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", otro.session_token))
+        .body(mk("que texto más limpio"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+
+    // 7. Métricas y reportes del panel responden con sesión válida.
+    let resp = panel_get(&base, "metrics", &token).await;
+    assert_eq!(resp.status().as_u16(), 200);
+    let metrics: serde_json::Value = resp.json().await.unwrap();
+    assert!(metrics["posts_total"].as_i64().unwrap() >= 1);
+
+    let resp = panel_get(&base, "reports", &token).await;
+    assert_eq!(resp.status().as_u16(), 200);
+
+    // 8. Suspensión desde el panel: sesiones revocadas al instante.
+    let otro_id = otro.user.as_ref().unwrap().id.clone();
+    let resp = panel_post(
+        &base,
+        "bans",
+        serde_json::json!({"user_id": otro_id, "reason": "prueba panel", "until_unix": 0}),
+        Some(&token),
+    )
+    .await;
+    assert_eq!(resp.status().as_u16(), 200, "ban desde el panel");
+
+    let resp = client()
+        .get(format!("{base}/v1/posts?limit=5"))
+        .header("X-Fun-Protocol", "1")
+        .header("Authorization", format!("Bearer {}", otro.session_token))
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 401, "unauthorized").await;
+
+    // 9. Logout revoca la sesión del panel.
+    let resp = panel_post(&base, "logout", serde_json::json!({}), Some(&token)).await;
+    assert_eq!(resp.status().as_u16(), 200);
+    let resp = panel_get(&base, "me", &token).await;
+    expect_error(resp, 401, "unauthorized").await;
+}
+
+/// El panel exige su propia sesión: ni el token de la app ni nada entra.
+#[tokio::test]
+async fn panel_requiere_sesion_propia() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app(true).await;
+    let user = create_identity(&base).await;
+
+    // El token de la app NO vale para el panel.
+    let resp = panel_get(&base, "metrics", &user.session_token).await;
+    expect_error(resp, 401, "unauthorized").await;
+
+    // Sin token, nada.
+    let resp = client()
+        .get(format!("{}/api/metrics", panel(&base)))
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 401, "unauthorized").await;
+
+    // La página del panel SÍ es pública (el login es la barrera real).
+    let resp = client().get(panel(&base)).send().await.unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
 }

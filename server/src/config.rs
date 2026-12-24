@@ -50,6 +50,13 @@ pub struct Config {
     /// Interruptor de emergencia inicial (FUNFUN_DISABLE_POSTS=1): pausa
     /// publicaciones y comentarios al arrancar; el admin lo alterna en vivo.
     pub kill_posts: bool,
+    /// Segmento SECRETO de la URL del panel (ADMIN_PANEL_PATH): una ruta
+    /// larga y aleatoria que hace el panel difícil de descubrir. La seguridad
+    /// real es el login; el secreto es una capa extra. El valor por defecto
+    /// vive en un repo público: en producción pon uno PRIVADO en el entorno.
+    pub admin_panel_path: String,
+    /// Horas de vida de una sesión del panel (recortado a 1-8).
+    pub admin_session_hours: i64,
     pub max_db_connections: u32,
 }
 
@@ -90,9 +97,34 @@ impl Config {
             duplicate_window_seconds: env_num("DUPLICATE_WINDOW_SECONDS", 1_800),
             velocity_posts_per_minute: env_num("VELOCITY_POSTS_PER_MINUTE", 6),
             kill_posts: env_bool("FUNFUN_DISABLE_POSTS"),
+            admin_panel_path: panel_path(),
+            admin_session_hours: env_num::<i64>("ADMIN_SESSION_HOURS", 4).clamp(1, 8),
             max_db_connections: env_num("MAX_DB_CONNECTIONS", 10),
         }
     }
+}
+
+/// Ruta secreta del panel: ADMIN_PANEL_PATH o un default largo y aleatorio.
+/// Solo se aceptan letras, números y guiones (es un único segmento de URL).
+fn panel_path() -> String {
+    let raw = env::var("ADMIN_PANEL_PATH")
+        .unwrap_or_else(|_| {
+            // Default generado aleatoriamente; cámbialo en el entorno de
+            // producción porque este valor vive en un repositorio público.
+            "df08bffc4e11cb8dda09c251e28639e4b22d117b7fa6a285f0510abf0bc02d07".to_string()
+        })
+        .trim()
+        .trim_matches('/')
+        .to_string();
+    let clean: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect();
+    assert!(
+        clean.len() >= 16,
+        "ADMIN_PANEL_PATH debe tener al menos 16 caracteres válidos"
+    );
+    clean
 }
 
 fn env_bool(key: &str) -> bool {

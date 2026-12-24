@@ -176,6 +176,11 @@ pub async fn create(
     }
     let content = clean_text(&req.content, state.0.cfg.comment_max_chars)?;
 
+    // Filtro de palabras del panel: error interno GENÉRICO (anti-evasión).
+    if state.0.words.is_blocked(&content) {
+        return Err(FunError::Internal);
+    }
+
     let parent: Option<Uuid> = if req.parent_id.trim().is_empty() {
         None
     } else {

@@ -30,8 +30,20 @@ pub struct AppInner {
     pub pow: crate::pow::PowStore,
     /// Bans de red (CIDR) y de dispositivo, cacheados en memoria.
     pub blacklist: crate::ipbans::Blacklist,
+    /// Filtro de palabras del panel (en memoria).
+    pub words: crate::wordfilter::WordFilter,
+    /// Contadores operativos para el panel (429, arranque).
+    pub metrics: Metrics,
     /// Interruptor de emergencia: pausa publicaciones y comentarios.
     pub kill: AtomicBool,
+}
+
+/// Contadores operativos del servidor (para el panel de administración).
+pub struct Metrics {
+    /// Peticiones cortadas por los límites per-IP desde el arranque.
+    pub requests_429: std::sync::atomic::AtomicU64,
+    /// Unix del arranque, para contextualizar los contadores.
+    pub started_unix: i64,
 }
 
 impl AppState {
@@ -49,6 +61,11 @@ impl AppState {
             velocity: crate::abuse::Velocity::default(),
             pow: crate::pow::PowStore::default(),
             blacklist: crate::ipbans::Blacklist::default(),
+            words: crate::wordfilter::WordFilter::default(),
+            metrics: Metrics {
+                requests_429: std::sync::atomic::AtomicU64::new(0),
+                started_unix: time::OffsetDateTime::now_utc().unix_timestamp(),
+            },
             kill,
         }))
     }

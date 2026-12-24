@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>FUN GUARD — Panel de administración</title>
+<style>
+  :root {
+    --yellow: #ffd400;
+    --black: #0a0a0a;
+    --card: #141414;
+    --line: #2a2a2a;
+    --text: #f2f2f2;
+    --dim: #9a9a9a;
+    --red: #ff5c5c;
+    --green: #4ade80;
+    --blue: #60a5fa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--black); color: var(--text); }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh; font-size: clamp(14px, 2.5vw, 15px);
+  }
+  h1, h2, h3 { letter-spacing: .06em; text-transform: uppercase; }
+  a { color: var(--yellow); }
+
+  /* ---------- login ---------- */
+  #login {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: repeating-linear-gradient(45deg, #0a0a0a 0 24px, #101010 24px 48px);
+    padding: 16px;
+  }
+  .login-box {
+    width: min(420px, 100%); background: var(--card); border: 3px solid var(--yellow);
+    padding: clamp(20px, 5vw, 36px); box-shadow: 8px 8px 0 #000;
+  }
+  .login-box h1 { color: var(--yellow); font-size: clamp(1.4rem, 6vw, 2rem); margin-bottom: 4px; }
+  .login-box p { color: var(--dim); margin-bottom: 20px; font-size: .9rem; }
+
+  /* ---------- formularios ---------- */
+  label { display: block; color: var(--dim); font-size: .78rem; text-transform: uppercase;
+    letter-spacing: .08em; margin: 14px 0 6px; }
+  input, textarea, select {
+    width: 100%; background: #0d0d0d; color: var(--text); border: 2px solid var(--line);
+    padding: 10px 12px; font: inherit; border-radius: 0;
+  }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--yellow); }
+  textarea { resize: vertical; min-height: 70px; }
+  button {
+    font: inherit; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+    background: var(--yellow); color: #000; border: 2px solid var(--yellow);
+    padding: 10px 16px; cursor: pointer; margin-top: 14px;
+  }
+  button:hover { background: #ffdf4d; }
+  button.ghost { background: transparent; color: var(--yellow); }
+  button.danger { background: transparent; color: var(--red); border-color: var(--red); padding: 4px 10px; font-size: .75rem; }
+  button.danger:hover { background: var(--red); color: #000; }
+  button.mini { padding: 4px 10px; font-size: .75rem; margin-top: 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .row > div { flex: 1 1 150px; }
+  .row button { flex: 0 0 auto; }
+
+  /* ---------- shell ---------- */
+  #app { display: none; }
+  header {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    padding: 14px clamp(12px, 4vw, 28px); border-bottom: 3px solid var(--yellow);
+    background: var(--card); position: sticky; top: 0; z-index: 5;
+  }
+  header .who { color: var(--dim); font-size: .85rem; }
+  header .who b { color: var(--yellow); }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px clamp(12px, 4vw, 28px); }
+  nav button { margin: 0; background: transparent; color: var(--dim); border-color: var(--line); }
+  nav button.on { background: var(--yellow); color: #000; border-color: var(--yellow); }
+  main { padding: clamp(12px, 4vw, 28px); max-width: 1100px; margin: 0 auto; }
+  section { display: none; }
+  section.on { display: block; }
+  h2 { color: var(--yellow); margin-bottom: 14px; font-size: clamp(1.05rem, 4vw, 1.4rem); }
+
+  /* ---------- tarjetas y tablas ---------- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px; }
+  .stat { background: var(--card); border: 2px solid var(--line); padding: 14px; }
+  .stat .n { color: var(--yellow); font-size: clamp(1.5rem, 6vw, 2.2rem); font-weight: 800; }
+  .stat .t { color: var(--dim); font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; }
+  .panel-card { background: var(--card); border: 2px solid var(--line); padding: clamp(14px, 3vw, 22px); margin-bottom: 18px; }
+  .panel-card h3 { color: var(--yellow); font-size: .95rem; margin-bottom: 12px; }
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; min-width: 560px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; }
+  tr:hover td { background: #1a1a1a; }
+  .tag { display: inline-block; padding: 2px 8px; font-size: .7rem; font-weight: 700;
+    text-transform: uppercase; border: 1px solid; }
+  .tag.open { color: var(--yellow); border-color: var(--yellow); }
+  .tag.reviewed { color: var(--blue); border-color: var(--blue); }
+  .tag.actioned { color: var(--green); border-color: var(--green); }
+  .tag.dismissed { color: var(--dim); border-color: var(--dim); }
+  .tag.on { color: var(--green); border-color: var(--green); }
+  .tag.off { color: var(--dim); border-color: var(--dim); }
+  .dim { color: var(--dim); }
+  .mini-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .toast {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: var(--yellow); color: #000; font-weight: 700; padding: 10px 18px;
+    box-shadow: 4px 4px 0 #000; z-index: 50; max-width: 90vw; display: none;
+  }
+  .toast.err { background: var(--red); color: #fff; }
+  #msg { color: var(--red); margin-top: 10px; font-size: .85rem; min-height: 1.2em; }
+  .danger-zone { border-color: #5a2020; }
+  .switch { display: flex; gap: 8px; }
+  .switch button { margin-top: 0; }
+  .switch button.on-paused { background: var(--red); border-color: var(--red); color: #fff; }
+  footer { color: var(--dim); text-align: center; padding: 30px 12px; font-size: .75rem; }
+</style>
+</head>
+<body>
+
+<!-- ===== LOGIN ===== -->
+<div id="login">
+  <form class="login-box" id="loginForm">
+    <h1>FUN GUARD</h1>
+    <p>Panel de administración — acceso restringido</p>
+    <label for="rk">Clave de recuperación de tu identidad</label>
+    <input id="rk" name="rk" autocomplete="off" spellcheck="false"
+           placeholder="xxxx-xxxx-xxxx-xxxx" required>
+    <button type="submit" style="width:100%">Entrar</button>
+    <div id="msg"></div>
+  </form>
+</div>
+
+<!-- ===== APP ===== -->
+<div id="app">
+  <header>
+    <h1 style="font-size:1.1rem">FUN GUARD</h1>
+    <span class="who" id="who"></span>
+    <button class="ghost mini" id="logoutBtn">Salir</button>
+  </header>
+
+  <nav id="tabs">
+    <button data-tab="panel" class="on">Panel</button>
+    <button data-tab="reportes">Reportes</button>
+    <button data-tab="bans">Suspensiones</button>
+    <button data-tab="anuncios">Anuncios</button>
+    <button data-tab="filtro">Filtro</button>
+    <button data-tab="sistema">Sistema</button>
+  </nav>
+
+  <main>
+    <!-- Panel -->
+    <section id="panel" class="on">
+      <h2>Estado de la plataforma</h2>
+      <div class="grid" id="metrics"></div>
+      <div class="panel-card">
+        <h3>Más activos de la última hora (sospechosos)</h3>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Identidad</th><th>Publicaciones</th></tr></thead>
+          <tbody id="suspects"><tr><td colspan="2" class="dim">—</td></tr></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- Reportes -->
+    <section id="reportes">
+      <h2>Cola de moderación</h2>
+      <div class="panel-card">
+        <div class="row">
+          <div>
+            <label for="repStatus">Estado</label>
+            <select id="repStatus">
+              <option value="">Todos</option>
+              <option value="open" selected>Abiertos</option>
+              <option value="reviewed">Revisados</option>
+              <option value="actioned">Actuados</option>
+              <option value="dismissed">Descartados</option>
+            </select>
+          </div>
+          <button id="repReload">Actualizar</button>
+        </div>
+      </div>
+      <div class="panel-card tablewrap">
+        <table>
+          <thead><tr>
+            <th>Reporte</th><th>Contenido</th><th>Estado</th><th>Acciones</th>
+          </tr></thead>
+          <tbody id="reports"><tr><td colspan="4" class="dim">Cargando…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Suspensiones -->
+    <section id="bans">
+      <h2>Suspensiones</h2>
+
+      <div class="panel-card">
+        <h3>Suspender una identidad</h3>
+        <div class="row">
+          <div><label for="banUser">ID del usuario</label><input id="banUser" placeholder="uuid"></div>
+          <div><label for="banReason">Motivo</label><input id="banReason" placeholder="motivo"></div>
+          <div><label for="banHours">Horas (0 = permanente)</label><input id="banHours" type="number" value="24" min="0"></div>
+          <button id="banBtn">Suspender</button>
+        </div>
+      </div>
+
+      <div class="panel-card tablewrap">
+        <h3>Identidades suspendidas</h3>
+        <table>
+          <thead><tr><th>Quién</th><th>Motivo</th><th>Expira</th><th></th></tr></thead>
+          <tbody id="userBans"><tr><td colspan="4" class="dim">—</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="panel-card">
+        <h3>Banear una red (CIDR)</h3>
+        <div class="row">
+          <div><label for="ipCidr">Red</label><input id="ipCidr" placeholder="203.0.113.0/24"></div>
+          <div><label for="ipReason">Motivo</label><input id="ipReason" placeholder="motivo"></div>
+          <div><label for="ipHours">Horas (0 = permanente)</label><input id="ipHours" type="number" value="0" min="0"></div>
+          <button id="ipBtn">Banear red</button>
+        </div>
+      </div>
+
+      <div class="panel-card tablewrap">
+        <h3>Redes baneadas</h3>
+        <table>
+          <thead><tr><th>Red</th><th>Motivo</th><th>Expira</th><th></th></tr></thead>
+          <tbody id="ipBans"><tr><td colspan="4" class="dim">—</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="panel-card">
+        <h3>Banear un dispositivo (hash)</h3>
+        <div class="row">
+          <div><label for="devHash">SHA-256 (hex, 64)</label><input id="devHash" placeholder="abc123…"></div>
+          <div><label for="devReason">Motivo</label><input id="devReason" placeholder="motivo"></div>
+          <div><label for="devHours">Horas (0 = permanente)</label><input id="devHours" type="number" value="0" min="0"></div>
+          <button id="devBtn">Banear dispositivo</button>
+        </div>
+      </div>
+
+      <div class="panel-card tablewrap">
+        <h3>Dispositivos baneados</h3>
+        <table>
+          <thead><tr><th>Hash</th><th>Motivo</th><th>Expira</th><th></th></tr></thead>
+          <tbody id="devBans"><tr><td colspan="4" class="dim">—</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Anuncios -->
+    <section id="anuncios">
+      <h2>Anuncios del feed</h2>
+      <div class="panel-card">
+        <h3>Nuevo anuncio (tarjeta fija al inicio del feed)</h3>
+        <label for="annText">Texto</label>
+        <textarea id="annText" maxlength="500" placeholder="Lo que verán todos los usuarios…"></textarea>
+        <div class="row">
+          <div><label for="annHours">Caduca en horas (0 = no caduca)</label>
+            <input id="annHours" type="number" value="0" min="0"></div>
+          <button id="annBtn">Publicar anuncio</button>
+        </div>
+      </div>
+      <div class="panel-card tablewrap">
+        <h3>Anuncios</h3>
+        <table>
+          <thead><tr><th>Texto</th><th>Creado</th><th>Caduca</th><th>Estado</th><th></th></tr></thead>
+          <tbody id="anns"><tr><td colspan="5" class="dim">—</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Filtro de palabras -->
+    <section id="filtro">
+      <h2>Filtro de palabras</h2>
+      <div class="panel-card">
+        <h3>Añadir palabra</h3>
+        <p class="dim" style="font-size:.8rem;margin-bottom:10px">
+          Las publicaciones y comentarios que contengan la palabra se rechazan con un
+          error genérico: nadie sabe cuál palabra lo activó.
+        </p>
+        <div class="row">
+          <div><label for="word">Palabra o frase</label><input id="word" placeholder="palabra" maxlength="64"></div>
+          <button id="wordBtn">Añadir al filtro</button>
+        </div>
+      </div>
+      <div class="panel-card tablewrap">
+        <h3>Palabras filtradas</h3>
+        <table>
+          <thead><tr><th>Palabra</th><th>Añadida</th><th></th></tr></thead>
+          <tbody id="words"><tr><td colspan="3" class="dim">—</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Sistema -->
+    <section id="sistema">
+      <h2>Sistema</h2>
+
+      <div class="panel-card danger-zone">
+        <h3>Interruptor de emergencia</h3>
+        <p class="dim" style="font-size:.85rem;margin-bottom:12px">
+          Pausa TODAS las publicaciones y comentarios al instante (las lecturas siguen).
+          Úsalo durante un ataque activo.
+        </p>
+        <div class="switch">
+          <button id="killOn" class="mini">⏸ Pausar publicaciones</button>
+          <button id="killOff" class="mini ghost">▶ Reanudar</button>
+        </div>
+        <p class="dim" id="killState" style="margin-top:10px;font-size:.85rem">Estado actual: desconocido</p>
+      </div>
+
+      <div class="panel-card" id="adminsCard" style="display:none">
+        <h3>Administradores (solo raíz)</h3>
+        <div class="row">
+          <div><label for="promoteId">ID del usuario a promover</label>
+            <input id="promoteId" placeholder="uuid de la identidad"></div>
+          <button id="promoteBtn">Hacer admin</button>
+        </div>
+        <div class="tablewrap" style="margin-top:14px">
+          <table>
+            <thead><tr><th>Identidad</th><th>Rol</th><th></th></tr></thead>
+            <tbody id="admins"><tr><td colspan="3" class="dim">—</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <h3>Primer arranque (raíz)</h3>
+        <p class="dim" style="font-size:.85rem;margin-bottom:12px">
+          Solo se puede crear el administrador raíz una vez, con el token del servidor
+          y la clave de recuperación de tu identidad.
+        </p>
+        <div class="row">
+          <div><label for="bootKey">Clave de recuperación</label>
+            <input id="bootKey" placeholder="xxxx-xxxx-xxxx-xxxx"></div>
+          <div><label for="bootToken">ADMIN_TOKEN del servidor</label>
+            <input id="bootToken" type="password" placeholder="token"></div>
+          <button id="bootBtn" class="ghost">Crear raíz</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>FUN FUN · FUN GUARD · toda acción queda registrada en la auditoría</footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let TOKEN = sessionStorage.getItem("fun_guard_token") || "";
+let MYROLE = "";
+
+// ---------- utilidades ----------
+async function api(path, opts = {}) {
+  const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+  if (TOKEN) headers["Authorization"] = "Bearer " + TOKEN;
+  const resp = await fetch("api/" + path, Object.assign({}, opts, { headers }));
+  if (resp.status === 401) { logout(); throw new Error("sesión expirada"); }
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data.message || "error " + resp.status);
+  return data;
+}
+
+function toast(msg, err) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast" + (err ? " err" : "");
+  t.style.display = "block";
+  setTimeout(() => { t.style.display = "none"; }, 2600);
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function when(unix) {
+  if (!unix) return "permanente";
+  const d = new Date(unix * 1000);
+  return d.toLocaleString("es", { dateStyle: "short", timeStyle: "short" });
+}
+
+function hoursToUnix(h) {
+  const n = parseInt(h, 10) || 0;
+  if (n <= 0) return 0;
+  return Math.floor(Date.now() / 1000) + n * 3600;
+}
+
+// ---------- sesión ----------
+async function checkSession() {
+  try {
+    const me = await api("me");
+    $("who").innerHTML = "Administrador: <b>" + esc(me.display_name) + "</b> (" + esc(me.role) + ")";
+    MYROLE = me.role;
+    $("adminsCard").style.display = me.role === "root" ? "block" : "none";
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function logout() {
+  TOKEN = "";
+  MYROLE = "";
+  sessionStorage.removeItem("fun_guard_token");
+  $("app").style.display = "none";
+  $("login").style.display = "flex";
+}
+
+$("logoutBtn").addEventListener("click", async () => {
+  try { await api("logout", { method: "POST" }); } catch {}
+  logout();
+  toast("Sesión cerrada");
+});
+
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("msg").textContent = "";
+  const rk = $("rk").value.trim();
+  if (!rk) return;
+  try {
+    const data = await api("login", {
+      method: "POST",
+      body: JSON.stringify({ recovery_key: rk }),
+      headers: {}, // sin Authorization
+    });
+    TOKEN = data.token;
+    sessionStorage.setItem("fun_guard_token", TOKEN);
+    $("rk").value = "";
+    enterApp();
+  } catch (err) {
+    $("msg").textContent = err.message;
+  }
+});
+
+// bootstrap: crear raíz desde el propio panel la primera vez
+$("bootBtn").addEventListener("click", async () => {
+  try {
+    await api("bootstrap", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + ($("bootToken").value || " ") },
+      body: JSON.stringify({ recovery_key: $("bootKey").value.trim() }),
+    });
+    toast("Raíz creada: ahora inicia sesión con esa clave");
+  } catch (err) { toast(err.message, true); }
+});
+
+async function enterApp() {
+  if (!(await checkSession())) { logout(); return; }
+  $("app").style.display = "block";
+  $("login").style.display = "none";
+  loadMetrics();
+  loadBans();
+}
+
+// ---------- pestañas ----------
+document.querySelectorAll("#tabs button").forEach((b) => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll("#tabs button").forEach((x) => x.classList.remove("on"));
+    b.classList.add("on");
+    document.querySelectorAll("main section").forEach((s) => s.classList.remove("on"));
+    $(b.dataset.tab).classList.add("on");
+    if (b.dataset.tab === "panel") loadMetrics();
+    if (b.dataset.tab === "reportes") loadReports();
+    if (b.dataset.tab === "bans") loadBans();
+    if (b.dataset.tab === "anuncios") loadAnns();
+    if (b.dataset.tab === "filtro") loadWords();
+    if (b.dataset.tab === "sistema") loadSystem();
+  });
+});
+
+// ---------- métricas ----------
+async function loadMetrics() {
+  try {
+    const m = await api("metrics");
+    const stat = (n, t) => '<div class="stat"><div class="n">' + esc(n) + '</div><div class="t">' + t + "</div></div>";
+    $("metrics").innerHTML =
+      stat(m.online_users, "En línea") +
+      stat(m.posts_last_5min, "Posts / 5 min") +
+      stat(m.posts_last_hour, "Posts / hora") +
+      stat(m.rate_limited_429, "Cortes 429") +
+      stat(m.users_total, "Identidades") +
+      stat(m.posts_total, "Posts") +
+      stat(m.comments_total, "Comentarios") +
+      stat(m.reports_open, "Reportes abiertos");
+    $("suspects").innerHTML = (m.suspects || []).length
+      ? m.suspects.map((s) => "<tr><td>" + esc(s.name) + '</td><td><b style="color:var(--yellow)">' + s.posts + "</b></td></tr>").join("")
+      : '<tr><td colspan="2" class="dim">sin actividad</td></tr>';
+  } catch (err) { toast(err.message, true); }
+}
+
+// ---------- reportes ----------
+async function loadReports() {
+  try {
+    const st = $("repStatus").value;
+    const data = await api("reports" + (st ? "?status=" + encodeURIComponent(st) : ""));
+    const rows = data.reports || [];
+    $("reports").innerHTML = rows.length
+      ? rows.map((r) => {
+          const reasons = ["", "spam", "acoso", "ofensivo", "menor de edad", "otro"];
+          return "<tr>" +
+            '<td><b>' + esc(r.author_name || "?") + "</b>" +
+              '<div class="dim" style="font-size:.75rem">' + when(r.created_unix) + " · " + esc(reasons[r.reason] || "?") + " · por " + esc(r.reporter_name) + "</div></td>" +
+            '<td style="max-width:340px">' + esc(r.content_preview || "(sin contenido)") + "</td>" +
+            '<td><span class="tag ' + r.status + '">' + esc(r.status) + "</span></td>" +
+            '<td><div class="mini-btns">' +
+              (r.target_type === "post"
+                ? '<button class="mini danger" onclick="delContent(\'' + r.target_type + "', '" + r.target_id + '\')">borrar</button>'
+                : '<button class="mini danger" onclick="delContent(\'' + r.target_type + "', '" + r.target_id + '\')">borrar</button>') +
+              '<button class="mini ghost" onclick="setReport(\'' + r.id + '\', \'reviewed\')">revisado</button>' +
+              '<button class="mini ghost" onclick="setReport(\'' + r.id + '\', \'dismissed\')">descartar</button>' +
+            "</div></td></tr>";
+        }).join("")
+      : '<tr><td colspan="4" class="dim">sin reportes</td></tr>';
+  } catch (err) { toast(err.message, true); }
+}
+$("repReload").addEventListener("click", loadReports);
+$("repStatus").addEventListener("change", loadReports);
+
+async function setReport(id, status) {
+  try {
+    await api("reports/" + id + "/status", { method: "POST", body: JSON.stringify({ status }) });
+    toast("Reporte actualizado");
+    loadReports();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function delContent(type, id) {
+  if (!confirm("¿Eliminar este " + (type === "post" ? "post" : "comentario") + "?")) return;
+  try {
+    await api("content", { method: "POST", body: JSON.stringify({ target_type: type, target_id: id, reason: "panel" }) });
+    toast("Contenido eliminado");
+    loadReports();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ---------- suspensiones ----------
+async function loadBans() {
+  try {
+    const d = await api("bans");
+    $("userBans").innerHTML = d.users.length
+      ? d.users.map((b) => "<tr><td><b>" + esc(b.who) + "</b><div class='dim' style='font-size:.72rem'>" + esc(b.user_id) + "</div></td><td>" + esc(b.reason) + "</td><td>" + when(b.until_unix || 0) + "</td><td><button class='mini ghost' onclick=\"unban('" + b.user_id + '\')">quitar</button></td></tr>').join("")
+      : '<tr><td colspan="4" class="dim">—</td></tr>';
+    $("ipBans").innerHTML = d.ips.length
+      ? d.ips.map((b) => "<tr><td><b>" + esc(b.cidr) + "</b></td><td>" + esc(b.reason) + "</td><td>" + when(b.until_unix || 0) + "</td><td><button class='mini ghost' onclick=\"unipban('" + b.id + '\')">quitar</button></td></tr>').join("")
+      : '<tr><td colspan="4" class="dim">—</td></tr>';
+    $("devBans").innerHTML = d.devices.length
+      ? d.devices.map((b) => "<tr><td style='font-family:monospace;font-size:.75rem'>" + esc(b.hash.slice(0, 24)) + "…</td><td>" + esc(b.reason) + "</td><td>" + when(b.until_unix || 0) + "</td><td><button class='mini ghost' onclick=\"undevban('" + esc(b.hash) + '\')">quitar</button></td></tr>').join("")
+      : '<tr><td colspan="4" class="dim">—</td></tr>';
+  } catch (err) { toast(err.message, true); }
+}
+
+$("banBtn").addEventListener("click", async () => {
+  try {
+    await api("bans", {
+      method: "POST",
+      body: JSON.stringify({
+        user_id: $("banUser").value.trim(),
+        reason: $("banReason").value.trim() || "suspensión desde el panel",
+        until_unix: hoursToUnix($("banHours").value),
+      }),
+    });
+    toast("Identidad suspendida (sesiones revocadas)");
+    $("banUser").value = ""; $("banReason").value = "";
+    loadBans();
+  } catch (err) { toast(err.message, true); }
+});
+
+async function unban(userId) {
+  try {
+    await api("unbans", { method: "POST", body: JSON.stringify({ user_id: userId }) });
+    toast("Suspensión levantada");
+    loadBans();
+  } catch (err) { toast(err.message, true); }
+}
+
+$("ipBtn").addEventListener("click", async () => {
+  try {
+    await api("ipbans", {
+      method: "POST",
+      body: JSON.stringify({
+        cidr: $("ipCidr").value.trim(),
+        reason: $("ipReason").value.trim() || "panel",
+        until_unix: hoursToUnix($("ipHours").value),
+      }),
+    });
+    toast("Red baneada");
+    $("ipCidr").value = ""; $("ipReason").value = "";
+    loadBans();
+  } catch (err) { toast(err.message, true); }
+});
+
+async function unipban(id) {
+  try {
+    await api("ipbans/" + id, { method: "DELETE" });
+    toast("Ban de red retirado");
+    loadBans();
+  } catch (err) { toast(err.message, true); }
+}
+
+$("devBtn").addEventListener("click", async () => {
+  try {
+    await api("devicebans", {
+      method: "POST",
+      body: JSON.stringify({
+        device_hash: $("devHash").value.trim(),
+        reason: $("devReason").value.trim() || "panel",
+        until_unix: hoursToUnix($("devHours").value),
+      }),
+    });
+    toast("Dispositivo baneado");
+    $("devHash").value = ""; $("devReason").value = "";
+    loadBans();
+  } catch (err) { toast(err.message, true); }
+});
+
+async function undevban(hash) {
+  try {
+    await api("devicebans/" + hash, { method: "DELETE" });
+    toast("Dispositivo desbaneado");
+    loadBans();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ---------- anuncios ----------
+async function loadAnns() {
+  try {
+    const d = await api("announcements");
+    const list = d.announcements || [];
+    $("anns").innerHTML = list.length
+      ? list.map((a) => "<tr><td style='max-width:340px'>" + esc(a.text) + "</td><td>" + when(a.created_unix) + "</td><td>" + (a.expires_unix ? when(a.expires_unix) : "—") + '</td><td><span class="tag ' + (a.active ? "on" : "off") + '">' + (a.active ? "activo" : "off") + "</span></td><td><div class='mini-btns'><button class='mini ghost' onclick=\"toggleAnn('" + a.id + "', " + (!a.active) + ')\">' + (a.active ? "desactivar" : "activar") + "</button><button class='mini danger' onclick=\"delAnn('" + a.id + '\')">borrar</button></div></td></tr>').join("")
+      : '<tr><td colspan="5" class="dim">sin anuncios</td></tr>';
+  } catch (err) { toast(err.message, true); }
+}
+
+$("annBtn").addEventListener("click", async () => {
+  try {
+    await api("announcements", {
+      method: "POST",
+      body: JSON.stringify({
+        text: $("annText").value.trim(),
+        expires_unix: hoursToUnix($("annHours").value),
+      }),
+    });
+    toast("Anuncio publicado");
+    $("annText").value = "";
+    loadAnns();
+  } catch (err) { toast(err.message, true); }
+});
+
+async function toggleAnn(id, active) {
+  try {
+    await api("announcements/" + id, { method: "PATCH", body: JSON.stringify({ active }) });
+    loadAnns();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function delAnn(id) {
+  if (!confirm("¿Borrar el anuncio?")) return;
+  try {
+    await api("announcements/" + id, { method: "DELETE" });
+    toast("Anuncio borrado");
+    loadAnns();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ---------- filtro de palabras ----------
+async function loadWords() {
+  try {
+    const d = await api("words");
+    const list = d.words || [];
+    $("words").innerHTML = list.length
+      ? list.map((w) => "<tr><td><b>" + esc(w.word) + "</b></td><td>" + when(w.created_unix) + "</td><td><button class='mini danger' onclick=\"delWord('" + w.id + '\')">quitar</button></td></tr>').join("")
+      : '<tr><td colspan="3" class="dim">filtro vacío</td></tr>';
+  } catch (err) { toast(err.message, true); }
+}
+
+$("wordBtn").addEventListener("click", async () => {
+  try {
+    await api("words", { method: "POST", body: JSON.stringify({ word: $("word").value }) });
+    toast("Palabra añadida al filtro");
+    $("word").value = "";
+    loadWords();
+  } catch (err) { toast(err.message, true); }
+});
+
+async function delWord(id) {
+  try {
+    await api("words/" + id, { method: "DELETE" });
+    toast("Palabra retirada del filtro");
+    loadWords();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ---------- sistema ----------
+async function loadSystem() {
+  try {
+    const m = await api("metrics");
+    $("killState").textContent = m.kill_posts
+      ? "Estado actual: PUBLICACIONES EN PAUSA"
+      : "Estado actual: todo normal";
+    if (MYROLE === "root") {
+      const d = await api("admins");
+      $("admins").innerHTML = d.admins.length
+        ? d.admins.map((a) => "<tr><td><b>" + esc(a.display_name) + '</b><div class="dim" style="font-size:.72rem">' + esc(a.id) + "</div></td><td>" + esc(a.role) + "</td><td>" + (a.role === "admin" ? "<button class='mini danger' onclick=\"demote('" + a.id + '\')">quitar rol</button>' : "") + "</td></tr>").join("")
+        : '<tr><td colspan="3" class="dim">—</td></tr>';
+    }
+  } catch (err) { toast(err.message, true); }
+}
+
+$("killOn").addEventListener("click", async () => {
+  if (!confirm("¿Pausar TODAS las publicaciones y comentarios?")) return;
+  try {
+    await api("killswitch", { method: "POST", body: JSON.stringify({ enabled: true, reason: "panel" }) });
+    toast("Publicaciones pausadas");
+    loadSystem();
+  } catch (err) { toast(err.message, true); }
+});
+
+$("killOff").addEventListener("click", async () => {
+  try {
+    await api("killswitch", { method: "POST", body: JSON.stringify({ enabled: false, reason: "" }) });
+    toast("Publicaciones reanudadas");
+    loadSystem();
+  } catch (err) { toast(err.message, true); }
+});
+
+$("promoteBtn").addEventListener("click", async () => {
+  try {
+    await api("admins", { method: "POST", body: JSON.stringify({ user_id: $("promoteId").value.trim() }) });
+    toast("Nuevo administrador");
+    $("promoteId").value = "";
+    loadSystem();
+  } catch (err) { toast(err.message, true); }
+});
+
+async function demote(id) {
+  if (!confirm("¿Quitar el rol de administrador?")) return;
+  try {
+    await api("admins/" + id, { method: "DELETE" });
+    toast("Rol retirado");
+    loadSystem();
+  } catch (err) { toast(err.message, true); }
+}
+
+// ---------- arranque ----------
+if (TOKEN) { enterApp(); }
+</script>
+</body>
+</html>
