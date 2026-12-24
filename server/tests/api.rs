@@ -1425,7 +1425,6 @@ async fn publicacion_exige_prueba_de_trabajo() {
                 idempotency_key: String::new(),
                 pow_challenge_id: ch.challenge_id.clone(),
                 pow_nonce: nonce,
-                ..Default::default()
             }
             .encode_to_vec(),
         )
@@ -1446,7 +1445,6 @@ async fn publicacion_exige_prueba_de_trabajo() {
                 idempotency_key: String::new(),
                 pow_challenge_id: ch.challenge_id,
                 pow_nonce: nonce,
-                ..Default::default()
             }
             .encode_to_vec(),
         )
