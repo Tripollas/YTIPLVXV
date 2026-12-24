@@ -113,7 +113,7 @@ jobs:
           ls -la android/app/build/dist/
 
       - name: Subir APK firmado como artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: FUNFUN-APK
           path: android/app/build/dist/*.apk
