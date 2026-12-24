@@ -119,7 +119,7 @@ dependencies {
     implementation("com.google.protobuf:protobuf-kotlin-lite:3.25.3")
 
     // Caché local sin conexión (Room) y preferencias (DataStore).
-    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
