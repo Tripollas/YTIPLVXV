@@ -29,6 +29,6 @@ internal object Endpoint {
             out.append((((f[i] xor 0x5A) - 13) / 7).toChar())
             i++
         }
-        return out
+        return out.toString()
     }
 }
