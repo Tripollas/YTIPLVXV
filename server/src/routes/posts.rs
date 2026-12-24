@@ -178,17 +178,6 @@ pub async fn create(
 
     let content = clean_text(&req.content, state.0.cfg.post_max_chars)?;
 
-    // Capa 5 — anti-duplicado: el mismo texto pegado muchas veces se rechaza.
-    if state
-        .0
-        .dupes
-        .seen(user.id, &content, state.0.cfg.duplicate_window_seconds)
-    {
-        return Err(FunError::Conflict(
-            "ya publicaste exactamente ese contenido hace muy poco; cambia el texto".to_string(),
-        ));
-    }
-
     let idem = req.idempotency_key.trim().to_string();
     if idem.len() > 128 {
         return Err(FunError::BadRequest(
@@ -215,6 +204,20 @@ pub async fn create(
                 .ok_or(FunError::NotFound)?;
             return Ok(encode(&row.to_proto()));
         }
+    }
+
+    // Capa 5 — anti-duplicado: el mismo texto pegado muchas veces se rechaza.
+    // Va DESPUÉS de la idempotencia: un reintento de red (misma clave) no es
+    // spam y debe devolver el post original, no un 409.
+    if state
+        .0
+        .dupes
+        .seen(user.id, &content, state.0.cfg.duplicate_window_seconds)
+    {
+        tx.rollback().await?;
+        return Err(FunError::Conflict(
+            "ya publicaste exactamente ese contenido hace muy poco; cambia el texto".to_string(),
+        ));
     }
 
     let inserted: (Uuid, time::OffsetDateTime) = sqlx::query_as(

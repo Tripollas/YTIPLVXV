@@ -176,17 +176,6 @@ pub async fn create(
     }
     let content = clean_text(&req.content, state.0.cfg.comment_max_chars)?;
 
-    // Anti-duplicado: el mismo texto pegado muchas veces se rechaza.
-    if state
-        .0
-        .dupes
-        .seen(user.id, &content, state.0.cfg.duplicate_window_seconds)
-    {
-        return Err(FunError::Conflict(
-            "ya escribiste exactamente ese comentario hace muy poco".to_string(),
-        ));
-    }
-
     let parent: Option<Uuid> = if req.parent_id.trim().is_empty() {
         None
     } else {
@@ -249,6 +238,19 @@ pub async fn create(
                 .ok_or(FunError::NotFound)?;
             return Ok(encode(&row.to_proto()));
         }
+    }
+
+    // Anti-duplicado: el mismo texto pegado muchas veces se rechaza. Va
+    // DESPUÉS de la idempotencia: un reintento de red no es spam.
+    if state
+        .0
+        .dupes
+        .seen(user.id, &content, state.0.cfg.duplicate_window_seconds)
+    {
+        tx.rollback().await?;
+        return Err(FunError::Conflict(
+            "ya escribiste exactamente ese comentario hace muy poco".to_string(),
+        ));
     }
 
     let inserted: Uuid = sqlx::query_scalar(

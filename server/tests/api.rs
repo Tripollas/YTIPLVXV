@@ -978,7 +978,8 @@ async fn administracion_elimina_y_suspende() {
         "el post moderado no debe aparecer"
     );
 
-    // El admin suspende a B (permanente) → B recibe 403 banned.
+    // El admin suspende a B (permanente): la revocación de sesiones es
+    // INMEDIATA (FUN SECURE R2), así que su token deja de servir → 401.
     let resp = client()
         .post(format!("{base}/v1/admin/bans"))
         .header("X-Fun-Protocol", "1")
@@ -998,7 +999,7 @@ async fn administracion_elimina_y_suspende() {
     assert_eq!(resp.status().as_u16(), 200);
 
     let resp = get_resp(&base, "/v1/posts", Some(&b.session_token)).await;
-    expect_error(resp, 403, "banned").await;
+    expect_error(resp, 401, "unauthorized").await;
 }
 
 #[tokio::test]
