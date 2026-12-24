@@ -1,5 +1,19 @@
 # FUN FUN v0.1 — reglas R8 (release)
--keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+#
+# Ofuscación agresiva pero segura:
+# - -repackageclasses 'a': aplana TODOS los paquetes de la app a 'a.a.a' —
+#   un decompilador no puede reconstruir la estructura del proyecto.
+# - -allowaccessmodification: permite ampliar visibilidad para renombrar y
+#   fusionar más clases (más ofuscación, menos tamaño).
+# - -removeattributes: elimina SourceFile/LineNumberTable — los stack traces
+#   de un APK filtrado no revelan nombres de archivos ni líneas.
+# - El endpoint del servidor no es una constante: lo reconstruye Endpoint.kt
+#   en runtime desde fragmentos codificados.
+
+-keepattributes Exceptions, Signature, *Annotation*, InnerClasses, EnclosingMethod
+-repackageclasses 'a'
+-allowaccessmodification
+-removeattributes SourceFile, LineNumberTable
 
 # Protocol Buffers lite
 -dontwarn com.google.protobuf.**

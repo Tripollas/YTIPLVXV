@@ -7,6 +7,7 @@
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod ipguard;
 pub mod names;
 pub mod proto {
     //! Tipos generados por prost desde `protocol/fun.proto`.

@@ -115,6 +115,18 @@ pub async fn block(
     body: Bytes,
 ) -> FunResult<Response> {
     let user: AuthUser = auth::authenticate(&state, &headers).await?;
+
+    // Límite anti-abuso (bloquear es barato: sin cupo, martillea la BD).
+    if !state
+        .0
+        .limiter
+        .check(&format!("block:{}", user.id), 60, Duration::from_secs(3600))
+    {
+        return Err(FunError::TooManyRequests(
+            "demasiados bloqueos seguidos; espera un rato".to_string(),
+        ));
+    }
+
     let req = decode::<BlockRequest>(body).await?;
     let target = parse_uuid(&req.user_id)?;
     if target == user.id {

@@ -20,9 +20,11 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        // URL del servidor FUN FUN. ANTES de compilar una release de verdad,
-        // cambia este valor por la URL real de Render (ver docs/DEPLOY_RENDER.md).
-        buildConfigField("String", "API_BASE_URL", "\"https://ytiplvxv.onrender.com\"")
+        // En release la URL del servidor NO viaja como texto en el binario:
+        // la reconstruye Endpoint.kt desde fragmentos codificados. Para
+        // cambiar la dirección: python3 scripts/gen_endpoint.py https://...
+        // (este campo solo lo usa el build de debug con el emulador local).
+        buildConfigField("String", "API_BASE_URL", "\"\"")
         buildConfigField("int", "PROTOCOL_VERSION", "1")
     }
 

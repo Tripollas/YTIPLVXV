@@ -19,7 +19,15 @@ directamente los mismos targets.
 ## Configurar la URL del servidor
 
 - Debug: `http://10.0.2.2:8080` (emulador → servidor local).
-- Release: editar `API_BASE_URL` en `android/app/build.gradle.kts`.
+- Release: la URL NO va en `build.gradle.kts` (no debe existir como texto en
+  el APK). Se regenera el endpoint ofuscado con:
+
+```bash
+python3 scripts/gen_endpoint.py https://TU-SERVICIO.onrender.com
+```
+
+Esto reescribe `data/Endpoint.kt` con la dirección codificada en fragmentos
+que se reconstruyen en runtime.
 
 ## Firma release (secretos, nunca archivos en el repo)
 

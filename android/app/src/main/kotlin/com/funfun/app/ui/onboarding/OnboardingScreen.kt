@@ -99,12 +99,6 @@ private fun Welcome(canRestore: Boolean, onCreate: () -> Unit, onRestore: () -> 
     FunSmiley(size = 130.dp, mood = SmileyMood.HAPPY)
     Spacer(Modifier.height(20.dp))
     Text("BIENVENIDO A FUN FUN", style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(10.dp))
-    Text(
-        "Sin cuentas. Sin correos. Sin algoritmos.\nSolo conversación.",
-        style = MaterialTheme.typography.bodyLarge,
-        textAlign = TextAlign.Center,
-    )
     Spacer(Modifier.height(28.dp))
     FunButton("CREAR MI IDENTIDAD", modifier = Modifier.fillMaxWidth(), onClick = onCreate)
     if (canRestore) {
@@ -116,12 +110,6 @@ private fun Welcome(canRestore: Boolean, onCreate: () -> Unit, onRestore: () -> 
             onClick = onRestore,
         )
     }
-    Spacer(Modifier.height(24.dp))
-    Text(
-        "HECHO PARA PERSONAS,\nNO PARA ALGORITMOS.",
-        style = MaterialTheme.typography.labelLarge,
-        textAlign = TextAlign.Center,
-    )
 }
 
 @Composable

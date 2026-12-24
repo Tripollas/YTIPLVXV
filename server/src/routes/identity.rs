@@ -3,6 +3,7 @@
 
 use crate::auth::{self, AuthUser};
 use crate::error::{FunError, FunResult};
+use crate::ipguard::client_ip;
 use crate::names;
 use crate::proto::*;
 use crate::routes::{decode, encode};
@@ -33,14 +34,15 @@ const USER_COLUMNS: &str = "id, display_name, is_custom_name, created_at";
 pub async fn create(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> FunResult<Response> {
-    // El cuerpo debe ser protobuf válido aunque el nonce sea opaco.
-    decode::<CreateIdentityRequest>(body).await?;
-
-    // Límite anti-creación-masiva por red. La IP solo vive en memoria para
-    // este contador: nunca se registra en disco ni se expone.
-    let ip_key = format!("identity:{}", addr.ip());
+    // Límite anti-creación-masiva por red, ANTES de decodificar el cuerpo:
+    // incluso basura malformada consume el cupo del atacante. La IP solo
+    // vive en memoria para este contador: nunca se registra en disco ni se
+    // expone (tras el proxy de Render se toma de X-Forwarded-For).
+    let ip = client_ip(&headers, addr);
+    let ip_key = format!("identity:{ip}");
     let per_day = state.0.cfg.identity_limit_per_ip_per_day;
     if !state
         .0
@@ -51,6 +53,9 @@ pub async fn create(
             "demasiadas identidades creadas desde esta red; inténtalo más tarde".to_string(),
         ));
     }
+
+    // El cuerpo debe ser protobuf válido aunque el nonce sea opaco.
+    decode::<CreateIdentityRequest>(body).await?;
 
     let recovery_key = auth::new_recovery_key();
     let recovery_hash = auth::hash_secret(&state.0.cfg.secret_pepper, &recovery_key);
@@ -89,8 +94,11 @@ pub async fn create(
 pub async fn restore(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> FunResult<Response> {
+    let ip = client_ip(&headers, addr);
+    let ip_key = format!("identity:{ip}");
     let req = decode::<RestoreIdentityRequest>(body).await?;
     let key = req.recovery_key.trim().to_lowercase().replace(' ', "");
     if key.len() != 19 {
@@ -99,7 +107,6 @@ pub async fn restore(
         ));
     }
 
-    let ip_key = format!("identity:{}", addr.ip());
     let per_day = state.0.cfg.identity_limit_per_ip_per_day;
     if !state
         .0
@@ -145,6 +152,17 @@ pub async fn set_name(
     let req = decode::<UpdateNameRequest>(body).await?;
     let name = validate_display_name(&req.display_name)?;
 
+    // Límite anti-abuso: renombrarse cuesta (índice único + moderación).
+    if !state
+        .0
+        .limiter
+        .check(&format!("name:{}", user.id), 5, Duration::from_secs(3600))
+    {
+        return Err(FunError::TooManyRequests(
+            "cambias de nombre demasiado rápido; espera un rato".to_string(),
+        ));
+    }
+
     let res = sqlx::query(
         "UPDATE users SET display_name = $1, is_custom_name = TRUE, last_seen_at = now() \
          WHERE id = $2 AND status = 'active'",
@@ -179,6 +197,17 @@ pub async fn rotate_session(
 ) -> FunResult<Response> {
     decode::<RotateSessionRequest>(body).await?; // cuerpo vacío pero válido
     let user = auth::authenticate(&state, &headers).await?;
+
+    // Límite anti-abuso de rotación de tokens.
+    if !state.0.limiter.check(
+        &format!("rotate:{}", user.id),
+        10,
+        Duration::from_secs(3600),
+    ) {
+        return Err(FunError::TooManyRequests(
+            "demasiadas rotaciones de sesión; espera un rato".to_string(),
+        ));
+    }
 
     let mut tx = state.0.pool.begin().await?;
     sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL")

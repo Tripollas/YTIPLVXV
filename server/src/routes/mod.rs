@@ -50,6 +50,10 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/admin/bans", post(admin::ban))
         .route("/v1/admin/unbans", post(admin::unban))
         .layer(middleware::from_fn(check_protocol_version))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            crate::ipguard::enforce,
+        ))
         .layer(tower_http::limit::RequestBodyLimitLayer::new(64 * 1024))
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state)

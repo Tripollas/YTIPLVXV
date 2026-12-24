@@ -411,6 +411,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
             var backoff = 5_000L
             while (isActive && container.securePrefs.currentToken() != null) {
                 wsClosed = false
+                val connectedAt = System.currentTimeMillis()
                 val socket = api.connectWs(
                     container.securePrefs.currentToken()!!,
                     onCount = { onlineUsers.value = it },
@@ -421,8 +422,14 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
                     delay(30_000)
                 }
                 socket.close(1000, null)
-                delay(backoff) // reconexión con retroceso exponencial
-                backoff = (backoff * 2).coerceAtMost(60_000L)
+                // La conexión duró más de un minuto: era estable, reinicia el
+                // retroceso para no arrastrar esperas de 60 s para siempre.
+                if (System.currentTimeMillis() - connectedAt > 60_000) {
+                    backoff = 5_000L
+                } else {
+                    backoff = (backoff * 2).coerceAtMost(60_000L)
+                }
+                delay(backoff)
             }
         }
     }

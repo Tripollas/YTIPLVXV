@@ -25,9 +25,14 @@ fn test_config(db: &str) -> Config {
         post_max_chars: 2000,
         comment_max_chars: 500,
         post_limit_per_hour: 3, // reducido a propósito para probar el límite de spam
+        post_burst_seconds: 0,  // desactivado por defecto para no romper las pruebas por tiempo
         comment_limit_per_hour: 40,
+        comment_burst_seconds: 0,
         vote_limit_per_minute: 100,
         identity_limit_per_ip_per_day: 50,
+        read_limit_per_ip_per_minute: 100_000,
+        mutate_limit_per_ip_per_minute: 100_000,
+        ws_limit_per_ip_per_minute: 100_000,
         max_db_connections: 5,
     }
 }
@@ -47,7 +52,8 @@ const TABLES: &[&str] = &[
 
 /// Levanta una instancia del servidor real en un puerto aleatorio.
 /// `clean` borra todas las tablas antes de empezar (estado determinista).
-async fn spawn_app(clean: bool) -> (String, sqlx::PgPool) {
+/// `tweak` ajusta la configuración (límites) para la prueba concreta.
+async fn spawn_app_with(clean: bool, tweak: impl FnOnce(&mut Config)) -> (String, sqlx::PgPool) {
     let db = std::env::var("DATABASE_URL")
         .expect("DATABASE_URL es requerida para las pruebas de integración");
     let pool = sqlx::postgres::PgPoolOptions::new()
@@ -69,7 +75,9 @@ async fn spawn_app(clean: bool) -> (String, sqlx::PgPool) {
         }
     }
 
-    let state = AppState::new(pool.clone(), test_config(&db));
+    let mut cfg = test_config(&db);
+    tweak(&mut cfg);
+    let state = AppState::new(pool.clone(), cfg);
     let app = routes::router(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -82,6 +90,10 @@ async fn spawn_app(clean: bool) -> (String, sqlx::PgPool) {
         .unwrap();
     });
     (format!("http://{addr}"), pool)
+}
+
+async fn spawn_app(clean: bool) -> (String, sqlx::PgPool) {
+    spawn_app_with(clean, |_| {}).await
 }
 
 // ---------- helpers HTTP ----------
@@ -1089,4 +1101,244 @@ async fn presencia_responde_un_contador() {
         presence.online_users >= 1,
         "debe haber al menos 1 conectado tras autenticar"
     );
+}
+
+// ---------- seguridad anti-hordas (capas per-IP y ráfagas) ----------
+
+/// Un cliente que publica dos veces en pocos segundos: la segunda debe
+/// rechazarse con 429 (la capa de ráfaga frena el "una publicación por segundo").
+#[tokio::test]
+async fn rafaga_impide_publicar_dos_veces_seguidas() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app_with(true, |c| {
+        c.post_burst_seconds = 60;
+        c.post_limit_per_hour = 100;
+    })
+    .await;
+    let id = create_identity(&base).await;
+
+    let mk = |content: &str| {
+        CreatePostRequest {
+            content: content.into(),
+            idempotency_key: String::new(),
+        }
+        .encode_to_vec()
+    };
+
+    let first = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(mk("primera"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(first.status().as_u16(), 200, "la primera debe pasar");
+
+    let second = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(mk("segunda"))
+        .send()
+        .await
+        .unwrap();
+    expect_error(second, 429, "rate_limited").await;
+}
+
+/// Un atacante desde una IP no puede martillear mutaciones sin importar
+/// cuántas identidades fabrique: el guardián per-IP corta la ración entera.
+#[tokio::test]
+async fn guardia_por_ip_corta_hordas_de_mutaciones() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app_with(true, |c| {
+        c.mutate_limit_per_ip_per_minute = 4; // identidad + 3 publicaciones
+        c.post_limit_per_hour = 100;
+    })
+    .await;
+    let id = create_identity(&base).await; // mutación 1 (POST /v1/identity)
+
+    let mk = |content: &str| {
+        CreatePostRequest {
+            content: content.into(),
+            idempotency_key: String::new(),
+        }
+        .encode_to_vec()
+    };
+
+    for i in 0..3 {
+        // mutaciones 2, 3 y 4
+        let resp = client()
+            .post(format!("{base}/v1/posts"))
+            .header("X-Fun-Protocol", "1")
+            .header("Content-Type", "application/x-protobuf")
+            .header("Authorization", format!("Bearer {}", id.session_token))
+            .body(mk(&format!("horda {i}")))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200, "dentro del cupo per-IP pasa");
+    }
+
+    // Mutación 5 desde la misma red: ni siquiera puede fabricar otra identidad
+    // (el guardián per-IP actúa antes de la sesión y del handler).
+    let resp = client()
+        .post(format!("{base}/v1/identity"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .body(CreateIdentityRequest::default().encode_to_vec())
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 429, "rate_limited").await;
+
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(mk("horda 4"))
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 429, "rate_limited").await;
+}
+
+/// Detrás del proxy (Render) la IP real llega en X-Forwarded-For: cada IP
+/// tiene su propio bucket; una IP saturada no afecta a las demás.
+#[tokio::test]
+async fn forwarded_for_da_buckets_independientes_por_ip() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app_with(true, |c| {
+        c.mutate_limit_per_ip_per_minute = 2;
+        c.identity_limit_per_ip_per_day = 100;
+    })
+    .await;
+
+    let mk_identity = |xff: &str| {
+        client()
+            .post(format!("{base}/v1/identity"))
+            .header("X-Fun-Protocol", "1")
+            .header("X-Forwarded-For", xff)
+            .header("Content-Type", "application/x-protobuf")
+            .body(CreateIdentityRequest::default().encode_to_vec())
+    };
+
+    // IP A: dos mutaciones OK…
+    assert_eq!(
+        mk_identity("203.0.113.10")
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        200
+    );
+    assert_eq!(
+        mk_identity("203.0.113.10")
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        200
+    );
+    // …la tercera desde la misma IP saturada: 429…
+    let resp = mk_identity("203.0.113.10").send().await.unwrap();
+    expect_error(resp, 429, "rate_limited").await;
+    // …pero otra IP (IP B) no está afectada.
+    let resp = mk_identity("198.51.100.7").send().await.unwrap();
+    assert_eq!(resp.status().as_u16(), 200, "bucket distinto, debe pasar");
+
+    // La IP falsa que el cliente INTENTA inyectar a la izquierda no engaña:
+    // se usa la más a la derecha (la que añadió el proxy de confianza).
+    let resp = mk_identity("1.2.3.4, 203.0.113.10").send().await.unwrap();
+    expect_error(resp, 429, "rate_limited").await;
+}
+
+/// La creación de identidades por IP se aplica también tras el proxy.
+#[tokio::test]
+async fn creacion_de_identidades_limite_por_ip_con_forwarded_for() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app_with(true, |c| {
+        c.identity_limit_per_ip_per_day = 2;
+        c.mutate_limit_per_ip_per_minute = 100_000;
+    })
+    .await;
+
+    let mk = |xff: &str| {
+        client()
+            .post(format!("{base}/v1/identity"))
+            .header("X-Fun-Protocol", "1")
+            .header("X-Forwarded-For", xff)
+            .header("Content-Type", "application/x-protobuf")
+            .body(CreateIdentityRequest::default().encode_to_vec())
+    };
+
+    assert_eq!(
+        mk("203.0.113.20").send().await.unwrap().status().as_u16(),
+        200
+    );
+    assert_eq!(
+        mk("203.0.113.20").send().await.unwrap().status().as_u16(),
+        200
+    );
+    // Tercera identidad del día desde la misma red: rechazada.
+    expect_error(
+        mk("203.0.113.20").send().await.unwrap(),
+        429,
+        "rate_limited",
+    )
+    .await;
+    // Otra red sigue creando con normalidad.
+    assert_eq!(
+        mk("198.51.100.9").send().await.unwrap().status().as_u16(),
+        200
+    );
+}
+
+/// Cambiar de nombre tiene su propio límite (antes no existía: abuso barato).
+#[tokio::test]
+async fn cambiar_de_nombre_tiene_limite_propio() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app(true).await;
+    let id = create_identity(&base).await;
+    let token = id.session_token.clone();
+
+    // 5 cambios permitidos (límite por hora)…
+    for i in 0..5 {
+        let resp = client()
+            .post(format!("{base}/v1/identity/name"))
+            .header("X-Fun-Protocol", "1")
+            .header("Content-Type", "application/x-protobuf")
+            .header("Authorization", format!("Bearer {token}"))
+            .body(
+                UpdateNameRequest {
+                    display_name: format!("Cambista-{i}"),
+                }
+                .encode_to_vec(),
+            )
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200, "los primeros 5 cambios pasan");
+    }
+    // …el 6.º se rechaza.
+    let resp = client()
+        .post(format!("{base}/v1/identity/name"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {token}"))
+        .body(
+            UpdateNameRequest {
+                display_name: "Cambista-6".into(),
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 429, "rate_limited").await;
 }

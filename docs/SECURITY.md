@@ -15,6 +15,17 @@ guarda credenciales propias de forma cifrada y nunca contiene secretos globales.
 ## Protección del APK
 
 - R8 activado (`isMinifyEnabled` + `isShrinkResources`): ofuscación y poda.
+- Ofuscación endurecida: `-repackageclasses 'a'` aplana los paquetes de la
+  app (un decompilador no reconstruye la estructura del proyecto),
+  `-allowaccessmodification` maximiza renombrados/fusiones y
+  `-removeattributes SourceFile, LineNumberTable` elimina nombres de archivo
+  y líneas de los stack traces.
+- **Dirección del servidor oculta en el binario**: en release la URL no
+  existe como constante (ni en `BuildConfig` ni en strings); se reconstruye
+  en runtime desde fragmentos enteros codificados (`data/Endpoint.kt`,
+  regenerable con `scripts/gen_endpoint.py`). Honestidad ante todo: esto es
+  ofuscación, no criptografía — TLS/SNI revela el host a un observador de la
+  red del dispositivo; lo que evita es que aparezca en `strings` del APK.
 - Logs de depuración eliminados en release (`assumenosideeffects`).
 - `debuggable` no se activa en release (por defecto).
 - Token de sesión y clave de recuperación en `EncryptedSharedPreferences`
@@ -51,9 +62,12 @@ guarda credenciales propias de forma cifrada y nunca contiene secretos globales.
 | Suplantación de identidad | Nombres únicos por índice `LOWER(display_name)`; prefijo "Anónimo-" y nombres reservados bloqueados |
 | Manipulación de votos | PK compuesta (post_id,user_id) + transacción con `FOR UPDATE`; contadores recalculados en servidor; el cliente jamás envía totales |
 | Votos duplicados concurrentes | `INSERT … ON CONFLICT DO UPDATE WHERE votes.value <> EXCLUDED.value` |
-| Spam | Límites por ventana deslizante: posts/hora, comentarios/hora, votos/minuto, reportes/hora |
-| Creación masiva de identidades | Límite por red (IP en memoria, nunca persistida ni expuesta) |
-| Saturación de peticiones | Límites anteriores + límite de cuerpo + límites de página (50 posts / 100 comentarios) |
+| Spam por identidad | Capas por usuario: ráfaga (1 post cada 30 s, 1 comentario cada 10 s) + cupo por hora + votos/minuto + reportes/hora + cambios de nombre (5/h) + rotación de sesión (10/h) + bloqueos (60/h) |
+| Hordas multi-identidad (un atacante fabrica identidades nuevas) | **Guardián per-IP global**: máximo de mutaciones (POST/PATCH/DELETE) y de lecturas (GET) por IP y minuto, con o sin sesión; actúa antes de decodificar el cuerpo |
+| Creación masiva de identidades | Límite por red (IP real tras el proxy vía X-Forwarded-For; en memoria, nunca persistida ni expuesta) |
+| Falsear la IP con cabeceras | X-Forwarded-For solo se confía cuando la conexión llega del proxy interno (loopback/privada/CGNAT) y se toma la entrada MÁS A LA DERECHA (la que añadió el proxy); desde una IP pública la cabecera se ignora |
+| Conexiones WebSocket masivas | Máximo de conexiones nuevas por IP y minuto (10 por defecto) |
+| Saturación de peticiones | Todas las capas anteriores + límite de cuerpo + límites de página (50 posts / 100 comentarios) |
 | Manipulación de parámetros | UUIDs validados, cursores validados, límites ajustados en servidor |
 | Sesiones robadas | Tokens hasheados con pepper; rotación; revocación en restauración; suspensión verificada en cada petición (403 banned) |
 | Mensajes malformados | decodificación protobuf defensiva (nunca panic), errores 400 |
@@ -73,7 +87,10 @@ guarda credenciales propias de forma cifrada y nunca contiene secretos globales.
 ## Limitaciones honestas de v0.1
 
 1. **Rate limiting en memoria**: si el servidor escala a varias instancias,
-   los límites dejan de ser globales (migración a Redis pendiente).
+   los límites dejan de ser globales (migración a Redis pendiente). El
+   limitador expulsa claves muertas para no crecer sin límite, pero un ataque
+   con miles de IPs distintas sigue siendo un escenario de v0.2 (Redis o
+   mitigación en el borde).
 2. **Sin Play Integrity ni anti-emulador**: un cliente alternativo puede
    llamar a la API; por eso TODA la validación está en el servidor y los
    daños posibles se limitan a lo que cualquier usuario puede hacer.

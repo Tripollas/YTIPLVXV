@@ -2,17 +2,20 @@
 //! 120 s en memoria) vía HTTP y WebSocket con frames protobuf.
 
 use crate::auth;
-use crate::error::FunResult;
+use crate::error::{FunError, FunResult};
+use crate::ipguard::client_ip;
 use crate::proto::{
     ws_client_frame, ws_server_frame, PresenceResponse, WsClientFrame, WsError, WsServerFrame,
 };
 use crate::routes::encode;
 use crate::state::AppState;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
+use axum::extract::{ConnectInfo, State};
+use axum::http::HeaderMap;
 use axum::response::Response;
 use futures_util::{SinkExt, StreamExt};
 use prost::Message as _;
+use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
 
@@ -24,7 +27,26 @@ pub async fn count(State(state): State<AppState>) -> FunResult<Response> {
 }
 
 /// GET /v1/ws — canal de tiempo real. El PRIMER frame debe autenticar.
-pub async fn ws(ws: WebSocketUpgrade, State(state): State<AppState>) -> FunResult<Response> {
+pub async fn ws(
+    ws: WebSocketUpgrade,
+    State(state): State<AppState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> FunResult<Response> {
+    // Límite de conexiones nuevas por red: sin esto, un bot abre miles de
+    // sockets y agota el servidor (cada socket cuesta memoria y un timer).
+    let ip = client_ip(&headers, addr);
+    let per_min = state.0.cfg.ws_limit_per_ip_per_minute;
+    if !state
+        .0
+        .limiter
+        .check(&format!("wsconn:{ip}"), per_min, Duration::from_secs(60))
+    {
+        return Err(FunError::TooManyRequests(
+            "demasiadas conexiones en tiempo real desde esta red".to_string(),
+        ));
+    }
+
     Ok(ws.on_upgrade(move |socket| handle_socket(socket, state)))
 }
 

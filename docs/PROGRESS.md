@@ -41,3 +41,36 @@
 - El sandbox de desarrollo no ejecutó compilaciones (sin toolchains). Todo lo
   compilable/testeable está cableado a CI para que la verificación sea real,
   automática y reproducible.
+
+## v0.1.1 — Endurecimiento anti-spam y ofuscación (2026-12-24)
+
+Cambios solicitados por el propietario tras el primer despliegue real:
+
+- **UI**: eliminados los textos de la bienvenida ("Sin cuentas. Sin correos…"
+  y "Hecho para personas, no para algoritmos"); el banner del feed ahora dice
+  "BÁRBAROS FUNADOS." (antes "EL INTERNET ES TUYO.").
+- **Anti-spam por capas** (motivación: en el fun fun anterior un atacante
+  publicaba cada pocos segundos fabricando identidades):
+  - Nueva capa **per-IP global** (`server/src/ipguard.rs`): máximo de
+    mutaciones (120/min por defecto) y de lecturas (240/min) por IP real,
+    con o sin sesión y antes de decodificar el cuerpo.
+  - IP real tras el proxy de Render: X-Forwarded-For (entrada más a la
+    derecha) solo confiable desde redes internas; desde IP pública la
+    cabecera se ignora. Antes los límites "per-IP" usaban la IP del proxy
+    (todos los usuarios compartían bucket).
+  - Ráfagas por identidad: 1 post / 30 s, 1 comentario / 10 s
+    (`POST_BURST_SECONDS`, `COMMENT_BURST_SECONDS`).
+  - Nuevos límites donde no existía ninguno: cambiar nombre (5/h),
+    rotar sesión (10/h), bloquear (60/h), conexiones WS nuevas por IP (10/min).
+  - El límite de identidad ahora se aplica ANTES de decodificar el cuerpo.
+  - El `Limiter` expulsa claves muertas (antes crecía sin límite con
+    atacantes que rotan claves) y gana tests unitarios con reloj inyectado.
+  - Tests de integración nuevos: ráfaga, horda per-IP, buckets por
+    X-Forwarded-For, límite de identidades por IP y límite de renombrado.
+- **Ofuscación del APK**: `-repackageclasses 'a'` + `-allowaccessmodification`
+  + `-removeattributes SourceFile, LineNumberTable`; la URL del servidor ya no
+  es una constante (se reconstruye en runtime desde `Endpoint.kt`, generado
+  por `scripts/gen_endpoint.py`; `BuildConfig.API_BASE_URL` queda vacío en
+  release). Ver limitación honesta en SECURITY.md (TLS/SNI).
+- **Bugfix Android**: el retroceso de reconexión del WebSocket ya se reinicia
+  tras una conexión estable (>60 s); antes crecía hasta 60 s para siempre.

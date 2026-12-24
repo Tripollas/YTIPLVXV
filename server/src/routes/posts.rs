@@ -131,6 +131,22 @@ pub async fn create(
 ) -> FunResult<Response> {
     let user = auth::authenticate(&state, &headers).await?;
 
+    // Capa 1 — ráfaga: una publicación cada N segundos por identidad. Sin esto
+    // un atacante con cupo disponible puede publicar "cada segundo".
+    let burst = state.0.cfg.post_burst_seconds;
+    if burst > 0
+        && !state.0.limiter.check(
+            &format!("postburst:{}", user.id),
+            1,
+            Duration::from_secs(burst),
+        )
+    {
+        return Err(FunError::TooManyRequests(
+            "espera un momento antes de publicar de nuevo".to_string(),
+        ));
+    }
+
+    // Capa 2 — cupo por hora e identidad.
     let per_hour = state.0.cfg.post_limit_per_hour;
     if !state.0.limiter.check(
         &format!("post:{}", user.id),

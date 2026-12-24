@@ -57,7 +57,14 @@ class FunApi {
         .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    private fun baseUrl() = BuildConfig.API_BASE_URL.trimEnd('/')
+    /**
+     * Base del servidor. En debug usa la URL local de desarrollo; en release
+     * se reconstruye desde fragmentos codificados ([Endpoint]) para que la
+     * dirección no viaje como texto plano dentro del APK.
+     */
+    private fun baseUrl(): String =
+        if (BuildConfig.DEBUG) BuildConfig.API_BASE_URL.trimEnd('/')
+        else Endpoint.base()
 
     private fun request(
         method: String,

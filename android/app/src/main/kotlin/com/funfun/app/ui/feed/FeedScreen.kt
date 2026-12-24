@@ -302,7 +302,7 @@ private fun Modifier.androidxClickable(
     ),
 )
 
-/** Banner amarillo de identidad: FUN FUN + EL INTERNET ES TUYO + smiley. */
+/** Banner amarillo de identidad: FUN FUN + BÁRBAROS FUNADOS + smiley. */
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
 private fun FunBanner(reducedMotion: Boolean) {
@@ -325,7 +325,7 @@ private fun FunBanner(reducedMotion: Boolean) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("FUN FUN", style = MaterialTheme.typography.displayLarge)
-                    Text("EL INTERNET ES TUYO.", style = MaterialTheme.typography.titleMedium)
+                    Text("BÁRBAROS FUNADOS.", style = MaterialTheme.typography.titleMedium)
                 }
                 FunSmiley(size = 76.dp, mood = SmileyMood.HAPPY, reducedMotion = reducedMotion)
             }

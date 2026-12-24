@@ -16,10 +16,26 @@ pub struct Config {
     pub secret_pepper: String,
     pub post_max_chars: usize,
     pub comment_max_chars: usize,
+    /// Máximo de publicaciones por identidad y hora.
     pub post_limit_per_hour: u32,
+    /// Segundos mínimos entre dos publicaciones de la misma identidad (anti
+    /// "una publicación por segundo"). 0 desactiva la ráfaga (solo tests).
+    pub post_burst_seconds: u64,
+    /// Máximo de comentarios por identidad y hora.
     pub comment_limit_per_hour: u32,
+    /// Segundos mínimos entre dos comentarios de la misma identidad.
+    pub comment_burst_seconds: u64,
+    /// Máximo de votos por identidad y minuto.
     pub vote_limit_per_minute: u32,
+    /// Máximo de identidades nuevas por IP y día.
     pub identity_limit_per_ip_per_day: u32,
+    /// Máximo de lecturas (GET) por IP y minuto — capa global anti-hordas.
+    pub read_limit_per_ip_per_minute: u32,
+    /// Máximo de mutaciones (POST/PATCH/DELETE) por IP y minuto — la capa que
+    /// frena a un atacante que fabrica identidades nuevas sin parar.
+    pub mutate_limit_per_ip_per_minute: u32,
+    /// Máximo de conexiones WebSocket nuevas por IP y minuto.
+    pub ws_limit_per_ip_per_minute: u32,
     pub max_db_connections: u32,
 }
 
@@ -47,9 +63,14 @@ impl Config {
             post_max_chars: env_num("POST_MAX_CHARS", 2000),
             comment_max_chars: env_num("COMMENT_MAX_CHARS", 500),
             post_limit_per_hour: env_num("POST_LIMIT_PER_HOUR", 10),
+            post_burst_seconds: env_num("POST_BURST_SECONDS", 30),
             comment_limit_per_hour: env_num("COMMENT_LIMIT_PER_HOUR", 40),
+            comment_burst_seconds: env_num("COMMENT_BURST_SECONDS", 10),
             vote_limit_per_minute: env_num("VOTE_LIMIT_PER_MINUTE", 60),
             identity_limit_per_ip_per_day: env_num("IDENTITY_LIMIT_PER_IP_PER_DAY", 8),
+            read_limit_per_ip_per_minute: env_num("READ_LIMIT_PER_IP_PER_MINUTE", 240),
+            mutate_limit_per_ip_per_minute: env_num("MUTATE_LIMIT_PER_IP_PER_MINUTE", 120),
+            ws_limit_per_ip_per_minute: env_num("WS_LIMIT_PER_IP_PER_MINUTE", 10),
             max_db_connections: env_num("MAX_DB_CONNECTIONS", 10),
         }
     }

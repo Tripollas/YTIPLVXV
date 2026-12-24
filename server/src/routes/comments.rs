@@ -138,6 +138,20 @@ pub async fn create(
 ) -> FunResult<Response> {
     let user: AuthUser = auth::authenticate(&state, &headers).await?;
 
+    // Ráfaga: un comentario cada N segundos por identidad.
+    let burst = state.0.cfg.comment_burst_seconds;
+    if burst > 0
+        && !state.0.limiter.check(
+            &format!("commentburst:{}", user.id),
+            1,
+            Duration::from_secs(burst),
+        )
+    {
+        return Err(FunError::TooManyRequests(
+            "espera un momento antes de comentar de nuevo".to_string(),
+        ));
+    }
+
     let per_hour = state.0.cfg.comment_limit_per_hour;
     if !state.0.limiter.check(
         &format!("comment:{}", user.id),
