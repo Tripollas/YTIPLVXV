@@ -62,7 +62,7 @@ pub fn router(state: AppState) -> Router {
         // y larga (ADMIN_PANEL_PATH) con su propio login y sesión corta.
         .nest(
             &format!("/{}", state.0.cfg.admin_panel_path),
-            crate::panel::router(state.clone()),
+            crate::panel::router(),
         )
         .layer(middleware::from_fn(check_protocol_version))
         .layer(middleware::from_fn_with_state(

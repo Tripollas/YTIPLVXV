@@ -28,7 +28,9 @@ use std::time::Duration;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub fn router(state: AppState) -> Router {
+/// Router del panel SIN estado aplicado: se anida en el router principal
+/// (que aplica `with_state` al final para todo, panel incluido).
+pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(index))
         .route("/api/bootstrap", post(bootstrap))
@@ -58,7 +60,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/words/:id", delete(word_delete))
         .route("/api/admins", get(admins_list).post(admin_promote))
         .route("/api/admins/:user_id", delete(admin_demote))
-        .with_state(state)
 }
 
 // ---------- sesión del panel ----------
