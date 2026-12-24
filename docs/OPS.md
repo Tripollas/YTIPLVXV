@@ -93,15 +93,16 @@ alfanuméricos y guiones). Con eso el link deja de ser conocible.
 ### Primer arranque (una sola vez)
 
 1. Crea tu identidad en la app y guarda la clave de recuperación.
-2. Abre el panel y en la pestaña **Sistema** → *Primer arranque*: pega tu
-   clave de recuperación y el `ADMIN_TOKEN` del servidor → crea el raíz.
-   (O por curl:)
+2. Abre el panel y despliega **¿Primera vez? Crear administrador raíz**
+   (debajo del login): pega tu clave de recuperación y el `ADMIN_TOKEN`
+   del servidor → crea el raíz. (O por curl:)
    ```bash
    curl -X POST https://ytiplvxv.onrender.com/<RUTA>/api/bootstrap \
      -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
      -d '{"recovery_key": "xxxx-xxxx-xxxx-xxxx"}'
    ```
-3. Vuelve al login y entra con esa clave de recuperación. Sesión de 4 h.
+3. Entra al login con la clave de recuperación. El ADMIN_TOKEN NO sirve
+   para iniciar sesión: solo para ese arranque único. Sesión de 4 h.
 
 ### Qué puedes hacer
 

@@ -28,7 +28,8 @@
 
   /* ---------- login ---------- */
   #login {
-    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; display: flex; flex-direction: column; gap: 16px;
+    align-items: center; justify-content: center;
     background: repeating-linear-gradient(45deg, #0a0a0a 0 24px, #101010 24px 48px);
     padding: 16px;
   }
@@ -36,6 +37,16 @@
     width: min(420px, 100%); background: var(--card); border: 3px solid var(--yellow);
     padding: clamp(20px, 5vw, 36px); box-shadow: 8px 8px 0 #000;
   }
+  details.first-run {
+    width: min(420px, 100%); background: var(--card); border: 2px dashed var(--line);
+    padding: 16px clamp(20px, 5vw, 30px);
+  }
+  details.first-run summary {
+    cursor: pointer; color: var(--dim); font-weight: 700; font-size: .78rem;
+    text-transform: uppercase; letter-spacing: .08em;
+  }
+  details.first-run[open] summary { color: var(--yellow); margin-bottom: 10px; }
+  details.first-run p { color: var(--dim); font-size: .82rem; line-height: 1.5; margin-bottom: 10px; }
   .login-box h1 { color: var(--yellow); font-size: clamp(1.4rem, 6vw, 2rem); margin-bottom: 4px; }
   .login-box p { color: var(--dim); margin-bottom: 20px; font-size: .9rem; }
 
@@ -128,6 +139,22 @@
     <button type="submit" style="width:100%">Entrar</button>
     <div id="msg"></div>
   </form>
+
+  <!-- Primer arranque EN EL LOGIN: sin raíz no existe ningún admin que pueda
+       iniciar sesión, así que el formulario debe ser alcanzable sin sesión
+       (estaba dentro de la app → nadie podía crear el primer raíz). -->
+  <details class="first-run">
+    <summary>¿Primera vez? Crear administrador raíz</summary>
+    <p>El ADMIN_TOKEN del servidor se usa SOLO aquí y SOLO una vez, mientras
+       no exista raíz. El login de arriba va SIEMPRE con la clave de
+       recuperación de tu identidad (xxxx-xxxx-xxxx-xxxx).</p>
+    <label for="bootKey">Clave de recuperación de tu identidad</label>
+    <input id="bootKey" autocomplete="off" spellcheck="false"
+           placeholder="xxxx-xxxx-xxxx-xxxx">
+    <label for="bootToken">ADMIN_TOKEN del servidor</label>
+    <input id="bootToken" type="password" autocomplete="off" placeholder="token">
+    <button id="bootBtn" class="ghost" type="button" style="width:100%">Crear raíz</button>
+  </details>
 </div>
 
 <!-- ===== APP ===== -->
@@ -325,20 +352,6 @@
         </div>
       </div>
 
-      <div class="panel-card">
-        <h3>Primer arranque (raíz)</h3>
-        <p class="dim" style="font-size:.85rem;margin-bottom:12px">
-          Solo se puede crear el administrador raíz una vez, con el token del servidor
-          y la clave de recuperación de tu identidad.
-        </p>
-        <div class="row">
-          <div><label for="bootKey">Clave de recuperación</label>
-            <input id="bootKey" placeholder="xxxx-xxxx-xxxx-xxxx"></div>
-          <div><label for="bootToken">ADMIN_TOKEN del servidor</label>
-            <input id="bootToken" type="password" placeholder="token"></div>
-          <button id="bootBtn" class="ghost">Crear raíz</button>
-        </div>
-      </div>
     </section>
   </main>
   <footer>FUN FUN · FUN GUARD · toda acción queda registrada en la auditoría</footer>
@@ -359,10 +372,23 @@ const API_BASE = location.pathname.replace(/\/+$/, "") + "/api/";
 
 async function api(path, opts = {}) {
   const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
-  if (TOKEN) headers["Authorization"] = "Bearer " + TOKEN;
+  // Credencial propia de la llamada (el ADMIN_TOKEN del bootstrap): nunca se
+  // sobrescribe con el token de sesión — antes se pisaba y el ADMIN_TOKEN
+  // jamás llegaba al servidor.
+  const ownAuth = Boolean(headers["Authorization"]);
+  if (TOKEN && !ownAuth) headers["Authorization"] = "Bearer " + TOKEN;
   const resp = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
-  if (resp.status === 401) { logout(); throw new Error("sesión expirada"); }
   const data = await resp.json().catch(() => ({}));
+  if (resp.status === 401) {
+    // Login rechazado o ADMIN_TOKEN incorrecto: NO es una sesión expirada;
+    // se muestra el motivo real del servidor (antes todo 401 era "sesión
+    // expirada", incluso con el servidor recién arrancado).
+    if (ownAuth || path === "login") {
+      throw new Error(data.message || "credenciales no válidas");
+    }
+    logout();
+    throw new Error("sesión expirada");
+  }
   if (!resp.ok) throw new Error(data.message || "error " + resp.status);
   return data;
 }
@@ -439,7 +465,7 @@ $("loginForm").addEventListener("submit", async (e) => {
   }
 });
 
-// bootstrap: crear raíz desde el propio panel la primera vez
+// bootstrap: crear el raíz desde el login la primera vez (sin sesión previa)
 $("bootBtn").addEventListener("click", async () => {
   try {
     await api("bootstrap", {
@@ -448,6 +474,8 @@ $("bootBtn").addEventListener("click", async () => {
       body: JSON.stringify({ recovery_key: $("bootKey").value.trim() }),
     });
     toast("Raíz creada: ahora inicia sesión con esa clave");
+    $("bootKey").value = ""; $("bootToken").value = "";
+    $("rk").focus();
   } catch (err) { toast(err.message, true); }
 });
 
@@ -513,8 +541,8 @@ async function loadReports() {
               (r.target_type === "post"
                 ? '<button class="mini danger" onclick="delContent(\'' + r.target_type + "', '" + r.target_id + '\')">borrar</button>'
                 : '<button class="mini danger" onclick="delContent(\'' + r.target_type + "', '" + r.target_id + '\')">borrar</button>') +
-              '<button class="mini ghost" onclick="setReport(\'' + r.id + '\', \'reviewed\')">revisado</button>' +
-              '<button class="mini ghost" onclick="setReport(\'' + r.id + '\', \'dismissed\')">descartar</button>' +
+              '<button class="mini ghost" onclick="setReport(\'' + r.id + "', 'reviewed\')">revisado</button>" +
+              '<button class="mini ghost" onclick="setReport(\'' + r.id + "', 'dismissed\')">descartar</button>" +
             "</div></td></tr>";
         }).join("")
       : '<tr><td colspan="4" class="dim">sin reportes</td></tr>';
