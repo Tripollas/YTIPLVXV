@@ -12,8 +12,16 @@ import com.funfun.app.data.SettingsStore
  */
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
-    val api = FunApi()
     val securePrefs = SecurePrefs(appContext)
     val settings = SettingsStore(appContext)
-    val cache = FeedCache(appContext)
+    val api = FunApi()
+    // Caché del feed cifrada en disco con SQLCipher (frase de paso cifrada en
+    // EncryptedSharedPreferences).
+    val cache = FeedCache(appContext, securePrefs.dbPassphrase())
+
+    init {
+        // El id de dispositivo (estable por instalación) acompaña cada petición:
+        // el servidor lo usa para la vinculación sesión↔dispositivo.
+        api.deviceProvider = { securePrefs.deviceId }
+    }
 }

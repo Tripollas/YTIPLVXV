@@ -31,6 +31,18 @@ pub enum FunError {
     #[error("{0}")]
     TooManyRequests(String),
 
+    /// 429 con cabecera Retry-After (segundos que el cliente debe esperar).
+    #[error("{0}")]
+    RateLimited(String, u64),
+
+    /// 400: falta o no es válida la prueba de trabajo (PoW).
+    #[error("{0}")]
+    Challenge(String),
+
+    /// 503: el interruptor de emergencia pausó la operación.
+    #[error("servicio pausado temporalmente")]
+    Maintenance,
+
     #[error("identidad suspendida: {reason}")]
     Banned {
         reason: String,
@@ -51,6 +63,23 @@ struct ErrorBody {
 
 impl IntoResponse for FunError {
     fn into_response(self) -> Response {
+        // RateLimited lleva la cabecera Retry-After: se construye aparte.
+        if let FunError::RateLimited(message, secs) = &self {
+            let mut headers = axum::http::HeaderMap::new();
+            let value = axum::http::HeaderValue::from_str(&secs.max(1).to_string())
+                .unwrap_or_else(|_| axum::http::HeaderValue::from_static("60"));
+            headers.insert(axum::http::header::RETRY_AFTER, value);
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                headers,
+                Json(ErrorBody {
+                    code: "rate_limited",
+                    message: message.clone(),
+                }),
+            )
+                .into_response();
+        }
+
         let (status, code, message) = match &self {
             FunError::Db(e) => {
                 tracing::error!(error = ?e, "error de base de datos");
@@ -68,6 +97,18 @@ impl IntoResponse for FunError {
             FunError::TooManyRequests(m) => {
                 (StatusCode::TOO_MANY_REQUESTS, "rate_limited", m.clone())
             }
+            // RateLimited se maneja arriba (con Retry-After); este brazo solo
+            // satisface la exhaustividad del match.
+            FunError::RateLimited(m, _) => {
+                (StatusCode::TOO_MANY_REQUESTS, "rate_limited", m.clone())
+            }
+            FunError::Challenge(m) => (StatusCode::BAD_REQUEST, "pow_required", m.clone()),
+            FunError::Maintenance => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "maintenance",
+                "las publicaciones están pausadas temporalmente; inténtalo en un rato"
+                    .to_string(),
+            ),
             FunError::Banned { reason, until } => (
                 StatusCode::FORBIDDEN,
                 "banned",

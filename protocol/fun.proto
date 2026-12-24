@@ -69,6 +69,17 @@ message Post {
 message CreatePostRequest {
   string content = 1;            // máx. POST_MAX_CHARS (por defecto 2000)
   string idempotency_key = 2;    // evita duplicados por reintentos de red
+  string pow_challenge_id = 3;   // desafío de /v1/pow/challenge (anti-spam)
+  uint64 pow_nonce = 4;          // nonce resuelto (0 si difficulty_bits = 0)
+}
+
+// Desafío de prueba de trabajo (PoW): el cliente busca un nonce tal que
+// SHA-256(salt || challenge_id || nonce_le) tenga difficulty_bits ceros
+// iniciales. Para un usuario es <1 s; para spam masivo, costoso.
+message PowChallengeResponse {
+  string challenge_id = 1;
+  string salt = 2;               // hex de 16 bytes
+  uint32 difficulty_bits = 3;    // 0 = PoW desactivado (no hace falta resolver)
 }
 
 message EditPostRequest {
@@ -218,6 +229,25 @@ message AdminBanRequest {
 
 message AdminUnbanRequest {
   string user_id = 1;
+}
+
+// Bans de red (CIDR) y de dispositivo, con expiración (0 = permanente).
+message AdminIpBanRequest {
+  string cidr = 1;               // "203.0.113.0/24" o IPv6 exacta con "/128"
+  string reason = 2;
+  int64 until_unix = 3;
+}
+
+message AdminDeviceBanRequest {
+  string device_hash = 1;        // SHA-256(pepper, device_id) en hex (64)
+  string reason = 2;
+  int64 until_unix = 3;
+}
+
+// Interruptor de emergencia: pausa/reactiva publicaciones y comentarios.
+message AdminKillSwitchRequest {
+  bool enabled = 1;
+  string reason = 2;
 }
 
 // ---------- Misceláneo ----------

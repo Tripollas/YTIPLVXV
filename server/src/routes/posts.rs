@@ -129,7 +129,13 @@ pub async fn create(
     headers: HeaderMap,
     body: Bytes,
 ) -> FunResult<Response> {
+    // Interruptor de emergencia: durante un ataque se pausa publicar.
+    if state.0.kill.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(FunError::Maintenance);
+    }
     let user = auth::authenticate(&state, &headers).await?;
+    // ¿Está cumpliendo un enfriamiento por abuso previo?
+    crate::abuse::gate(&state, user.id)?;
 
     // Capa 1 — ráfaga: una publicación cada N segundos por identidad. Sin esto
     // un atacante con cupo disponible puede publicar "cada segundo".
@@ -141,9 +147,8 @@ pub async fn create(
             Duration::from_secs(burst),
         )
     {
-        return Err(FunError::TooManyRequests(
-            "espera un momento antes de publicar de nuevo".to_string(),
-        ));
+        // Reintentar el abuso no es gratis: castigo progresivo.
+        return Err(crate::abuse::penalize(&state, user.id, "publicar").await);
     }
 
     // Capa 2 — cupo por hora e identidad.
@@ -153,13 +158,34 @@ pub async fn create(
         per_hour,
         Duration::from_secs(3600),
     ) {
-        return Err(FunError::TooManyRequests(
-            "publicas demasiado rápido; descansa un rato".to_string(),
-        ));
+        return Err(crate::abuse::penalize(&state, user.id, "publicar").await);
+    }
+
+    // Capa 3 — velocidad sostenida (publicaciones por minuto): alimenta la
+    // escalera aunque la ráfaga esté desactivada por configuración.
+    if state.0.velocity.over(user.id, state.0.cfg.velocity_posts_per_minute, 60) {
+        return Err(crate::abuse::penalize(&state, user.id, "publicar").await);
     }
 
     let req = decode::<CreatePostRequest>(body).await?;
+
+    // Capa 4 — prueba de trabajo (PoW): encarece el spam automatizado.
+    crate::pow::verify(&state, &req.pow_challenge_id, req.pow_nonce)?;
+
     let content = clean_text(&req.content, state.0.cfg.post_max_chars)?;
+
+    // Capa 5 — anti-duplicado: el mismo texto pegado muchas veces se rechaza.
+    if state
+        .0
+        .dupes
+        .seen(user.id, &content, state.0.cfg.duplicate_window_seconds)
+    {
+        return Err(FunError::Conflict(
+            "ya publicaste exactamente ese contenido hace muy poco; cambia el texto"
+                .to_string(),
+        ));
+    }
+
     let idem = req.idempotency_key.trim().to_string();
     if idem.len() > 128 {
         return Err(FunError::BadRequest(

@@ -26,6 +26,8 @@ pub async fn vote(
     body: Bytes,
 ) -> FunResult<Response> {
     let user: AuthUser = auth::authenticate(&state, &headers).await?;
+    // ¿Está cumpliendo un enfriamiento por abuso previo?
+    crate::abuse::gate(&state, user.id)?;
 
     let per_minute = state.0.cfg.vote_limit_per_minute;
     if !state.0.limiter.check(
@@ -33,9 +35,8 @@ pub async fn vote(
         per_minute,
         Duration::from_secs(60),
     ) {
-        return Err(FunError::TooManyRequests(
-            "demasiados votos por minuto".to_string(),
-        ));
+        // Martillear votos también alimenta el castigo progresivo.
+        return Err(crate::abuse::penalize(&state, user.id, "votar").await);
     }
 
     let req = decode::<VoteRequest>(body).await?;

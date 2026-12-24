@@ -136,7 +136,13 @@ pub async fn create(
     Path(post_id): Path<String>,
     body: Bytes,
 ) -> FunResult<Response> {
+    // Interruptor de emergencia: durante un ataque se pausa comentar.
+    if state.0.kill.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(FunError::Maintenance);
+    }
     let user: AuthUser = auth::authenticate(&state, &headers).await?;
+    // ¿Está cumpliendo un enfriamiento por abuso previo?
+    crate::abuse::gate(&state, user.id)?;
 
     // Ráfaga: un comentario cada N segundos por identidad.
     let burst = state.0.cfg.comment_burst_seconds;
@@ -147,9 +153,8 @@ pub async fn create(
             Duration::from_secs(burst),
         )
     {
-        return Err(FunError::TooManyRequests(
-            "espera un momento antes de comentar de nuevo".to_string(),
-        ));
+        // Reintentar el abuso no es gratis: castigo progresivo.
+        return Err(crate::abuse::penalize(&state, user.id, "comentar").await);
     }
 
     let per_hour = state.0.cfg.comment_limit_per_hour;
@@ -158,9 +163,7 @@ pub async fn create(
         per_hour,
         Duration::from_secs(3600),
     ) {
-        return Err(FunError::TooManyRequests(
-            "comentas demasiado rápido; respira un poco".to_string(),
-        ));
+        return Err(crate::abuse::penalize(&state, user.id, "comentar").await);
     }
 
     let req = decode::<CreateCommentRequest>(body).await?;
@@ -172,6 +175,18 @@ pub async fn create(
         ));
     }
     let content = clean_text(&req.content, state.0.cfg.comment_max_chars)?;
+
+    // Anti-duplicado: el mismo texto pegado muchas veces se rechaza.
+    if state
+        .0
+        .dupes
+        .seen(user.id, &content, state.0.cfg.duplicate_window_seconds)
+    {
+        return Err(FunError::Conflict(
+            "ya escribiste exactamente ese comentario hace muy poco".to_string(),
+        ));
+    }
+
     let parent: Option<Uuid> = if req.parent_id.trim().is_empty() {
         None
     } else {

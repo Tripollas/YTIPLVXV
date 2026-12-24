@@ -30,6 +30,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/session/rotate", post(identity::rotate_session))
         .route("/v1/presence", get(presence::count))
         .route("/v1/ws", get(presence::ws))
+        .route("/v1/pow/challenge", get(crate::pow::challenge))
         .route("/v1/posts", get(posts::list).post(posts::create))
         .route("/v1/posts/:id", patch(posts::edit).delete(posts::delete))
         .route(
@@ -49,6 +50,11 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/admin/content", post(admin::delete_content))
         .route("/v1/admin/bans", post(admin::ban))
         .route("/v1/admin/unbans", post(admin::unban))
+        .route("/v1/admin/ipbans", post(admin::add_ip_ban))
+        .route("/v1/admin/ipbans/:id", delete(admin::remove_ip_ban))
+        .route("/v1/admin/devicebans", post(admin::add_device_ban))
+        .route("/v1/admin/devicebans/:hash", delete(admin::remove_device_ban))
+        .route("/v1/admin/killswitch", post(admin::set_kill_switch))
         .layer(middleware::from_fn(check_protocol_version))
         .layer(middleware::from_fn_with_state(
             state.clone(),

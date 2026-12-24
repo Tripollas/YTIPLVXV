@@ -67,6 +67,25 @@ pub async fn enforce(
     }
 
     let ip = client_ip(req.headers(), peer);
+
+    // Capa 0 — lista negra: redes (CIDR) y dispositivos baneados no pasan
+    // aunque fabriquen identidades nuevas. Los dispositivos se comparan por
+    // su hash (el id en claro nunca se almacena).
+    let device = req
+        .headers()
+        .get("x-fun-device")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|d| crate::auth::hash_device(&state.0.cfg.secret_pepper, d));
+    if state.0.blacklist.check(&ip, device.as_deref()) {
+        let body = json!({
+            "code": "banned",
+            "message": "el acceso está bloqueado desde esta red o dispositivo"
+        });
+        return (StatusCode::FORBIDDEN, Json(body)).into_response();
+    }
+
     let is_read = matches!(req.method().as_str(), "GET" | "HEAD");
     let (key, max) = if is_read {
         (

@@ -133,3 +133,19 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - name: Compilar fun.proto
         run: protoc -I protocol --descriptor_set_out=/tmp/fun.pb protocol/fun.proto
+
+  audit:
+    name: Auditoría de dependencias (cargo audit)
+    runs-on: ubuntu-latest
+    # La auditoría informa pero no bloquea la entrega del APK (continue-on-error):
+    # una vulnerabilidad publicada ayer no debe dejar a los usuarios sin app
+    # mientras se actualiza; sí queda visible para actuar rápido.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Instalar cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Auditar dependencias del servidor
+        working-directory: server
+        run: cargo audit

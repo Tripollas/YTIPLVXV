@@ -60,10 +60,67 @@ fn bearer(headers: &HeaderMap) -> FunResult<String> {
         .ok_or_else(|| FunError::Unauthorized("formato de token no válido".to_string()))
 }
 
-/// Autentica a partir de la cabecera HTTP.
+/// Autentica a partir de la cabecera HTTP (incluye la vinculación a
+/// dispositivo).
 pub async fn authenticate(state: &AppState, headers: &HeaderMap) -> FunResult<AuthUser> {
     let token = bearer(headers)?;
-    authenticate_token(state, &token).await
+    let user = authenticate_token(state, &token).await?;
+    device_bind(state, headers, user.id).await?;
+    Ok(user)
+}
+
+/// Id de dispositivo declarado por el cliente (cabecera X-Fun-Device).
+/// Opcional: sin cabecera, la vinculación no se aplica (compatibilidad).
+pub fn device_id_from(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get("x-fun-device")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && s.len() <= 128)
+}
+
+/// Hash del id de dispositivo (SHA-256(pepper, id)): el id en claro nunca
+/// llega a la base de datos ni a la lista de bans.
+pub fn hash_device(pepper: &str, device: &str) -> String {
+    hash_secret(pepper, device)
+}
+
+/// Vinculación suave sesión↔dispositivo (FUN SECURE R2):
+/// - Primera petición con cabecera: el usuario ADOPTA el dispositivo.
+/// - Ya vinculado: otro dispositivo implica token robado → 403.
+/// - Restaurar la identidad con la clave de recuperación re-vincula.
+async fn device_bind(state: &AppState, headers: &HeaderMap, user_id: Uuid) -> FunResult<()> {
+    let Some(device) = device_id_from(headers) else {
+        return Ok(());
+    };
+    let hash = hash_device(&state.0.cfg.secret_pepper, &device);
+    let bound: Option<Option<String>> =
+        sqlx::query_scalar("SELECT device_hash FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(&state.0.pool)
+            .await?;
+    match bound {
+        // El usuario ya no existe (raro tras autenticar) o no hay cabecera.
+        None => Ok(()),
+        // Aún sin vincular: se adopta este dispositivo (solo si sigue libre).
+        Some(None) => {
+            sqlx::query(
+                "UPDATE users SET device_hash = $1, last_device_hash = $1 \
+                 WHERE id = $2 AND device_hash IS NULL",
+            )
+            .bind(&hash)
+            .bind(user_id)
+            .execute(&state.0.pool)
+            .await?;
+            Ok(())
+        }
+        Some(Some(existing)) if existing == hash => Ok(()),
+        Some(Some(_)) => Err(FunError::Forbidden(
+            "esta sesión está vinculada a otro dispositivo; usa tu clave de \
+             recuperación para restaurarla"
+                .to_string(),
+        )),
+    }
 }
 
 /// Autentica un token directo (usado por los WebSockets).
@@ -121,16 +178,22 @@ pub async fn authenticate_token(state: &AppState, token: &str) -> FunResult<Auth
 }
 
 /// Crea una sesión nueva para un usuario y devuelve (token, expiración unix).
-pub async fn create_session(state: &AppState, user_id: Uuid) -> FunResult<(String, i64)> {
+/// `device_hash` asocia la sesión al dispositivo que la creó.
+pub async fn create_session(
+    state: &AppState,
+    user_id: Uuid,
+    device_hash: Option<&str>,
+) -> FunResult<(String, i64)> {
     let token = new_token();
     let hash = hash_secret(&state.0.cfg.secret_pepper, &token);
     let expires: (OffsetDateTime,) = sqlx::query_as(
-        "INSERT INTO sessions (user_id, token_hash, expires_at) \
-         VALUES ($1, $2, now() + make_interval(days => $3)) RETURNING expires_at",
+        "INSERT INTO sessions (user_id, token_hash, expires_at, device_hash) \
+         VALUES ($1, $2, now() + make_interval(days => $3), $4) RETURNING expires_at",
     )
     .bind(user_id)
     .bind(&hash)
     .bind(SESSION_DAYS as i32)
+    .bind(device_hash)
     .fetch_one(&state.0.pool)
     .await?;
     Ok((token, expires.0.unix_timestamp()))

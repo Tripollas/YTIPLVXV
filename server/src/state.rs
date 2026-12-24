@@ -5,6 +5,7 @@ use crate::config::Config;
 use crate::ratelimit::Limiter;
 use sqlx::postgres::PgPool;
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -19,17 +20,36 @@ pub struct AppInner {
     pub presence: Presence,
     /// Canal para difundir el número de usuarios conectados a los WebSockets.
     pub presence_tx: tokio::sync::broadcast::Sender<i32>,
+    /// Castigo progresivo por abuso (escalera de suspensiones).
+    pub punisher: crate::abuse::Punisher,
+    /// Anti-duplicado de contenido por identidad.
+    pub dupes: crate::abuse::DuplicateStore,
+    /// Detector de velocidad sostenida (publicaciones por minuto).
+    pub velocity: crate::abuse::Velocity,
+    /// Desafíos PoW en curso (anti-spam de publicaciones).
+    pub pow: crate::pow::PowStore,
+    /// Bans de red (CIDR) y de dispositivo, cacheados en memoria.
+    pub blacklist: crate::ipbans::Blacklist,
+    /// Interruptor de emergencia: pausa publicaciones y comentarios.
+    pub kill: AtomicBool,
 }
 
 impl AppState {
     pub fn new(pool: PgPool, cfg: Config) -> AppState {
         let (presence_tx, _) = tokio::sync::broadcast::channel(256);
+        let kill = AtomicBool::new(cfg.kill_posts);
         AppState(Arc::new(AppInner {
             pool,
             cfg,
             limiter: Limiter::default(),
             presence: Presence::default(),
             presence_tx,
+            punisher: crate::abuse::Punisher::default(),
+            dupes: crate::abuse::DuplicateStore::default(),
+            velocity: crate::abuse::Velocity::default(),
+            pow: crate::pow::PowStore::default(),
+            blacklist: crate::ipbans::Blacklist::default(),
+            kill,
         }))
     }
 }

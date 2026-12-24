@@ -58,12 +58,21 @@ abstract class FunDatabase : RoomDatabase() {
     abstract fun postDao(): PostDao
 }
 
-class FeedCache(context: Context) {
+class FeedCache(context: Context, passphrase: ByteArray) {
+    // FUN SECURE R2 — SQLCipher: la caché local queda cifrada en disco
+    // (AES-256); la frase de paso vive en EncryptedSharedPreferences.
+    init {
+        net.zetetic.database.sqlcipher.SQLiteDatabase.loadLibs(context)
+    }
+
     private val db: FunDatabase = Room.databaseBuilder(
         context.applicationContext,
         FunDatabase::class.java,
         "funfun_cache.db",
-    ).fallbackToDestructiveMigration().build()
+    )
+        .openHelperFactory(net.zetetic.database.sqlcipher.SupportOpenHelperFactory(passphrase))
+        .fallbackToDestructiveMigration()
+        .build()
 
     /** Feed cacheado (se muestra al instante, incluso sin conexión). */
     val posts: Flow<List<PostEntity>> = db.postDao().observeAll()

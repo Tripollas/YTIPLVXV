@@ -241,7 +241,51 @@ pub async fn ban(
         .bind(until)
         .execute(&mut *tx)
         .await?;
+    // Revocación inmediata: se eliminan TODAS las sesiones del suspendido.
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
+
+    // Ban en cascada (FUN SECURE R2): el último dispositivo y la última IP
+    // conocidos del suspendido quedan también bloqueados. Solo aplica si el
+    // usuario llegó a vincularlos (cabecera X-Fun-Device).
+    let last: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT last_device_hash, last_ip FROM users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_optional(&state.0.pool)
+    .await?;
+    if let Some((device, ip)) = last {
+        if let Some(d) = device {
+            sqlx::query(
+                "INSERT INTO device_bans (device_hash, reason, expires_at) \
+                 VALUES ($1, $2, $3) \
+                 ON CONFLICT (device_hash) DO UPDATE SET reason = $2, expires_at = $3",
+            )
+            .bind(&d)
+            .bind(&reason)
+            .bind(until)
+            .execute(&state.0.pool)
+            .await?;
+        }
+        if let Some(ip) = ip {
+            if let Ok(addr) = ip.parse::<std::net::IpAddr>() {
+                let prefix = if addr.is_ipv4() { 32 } else { 128 };
+                let cidr = format!("{ip}/{prefix}");
+                sqlx::query(
+                    "INSERT INTO ip_bans (cidr, reason, expires_at) VALUES ($1, $2, $3)",
+                )
+                .bind(&cidr)
+                .bind(&reason)
+                .bind(until)
+                .execute(&state.0.pool)
+                .await?;
+            }
+        }
+        state.0.blacklist.load(&state.0.pool).await;
+    }
 
     log_action(
         &state,
@@ -277,6 +321,140 @@ pub async fn unban(
     }
     log_action(&state, "unban_user", "user", user_id, None).await?;
     Ok(encode(&Empty {}))
+}
+
+/// POST /v1/admin/ipbans — banea una red (CIDR IPv4 o IPv6 exacta).
+pub async fn add_ip_ban(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> FunResult<Response> {
+    auth::require_admin(&state, &headers).await?;
+    let req = decode::<AdminIpBanRequest>(body).await?;
+    let cidr = req.cidr.trim().to_string();
+    if !crate::ipbans::Blacklist::valid_cidr(&cidr) {
+        return Err(FunError::BadRequest(
+            "CIDR no válido (usa 203.0.113.0/24 o una IPv6 con /128)".to_string(),
+        ));
+    }
+
+    let until = parse_until(req.until_unix)?;
+    let (id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO ip_bans (cidr, reason, expires_at) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(&cidr)
+    .bind(req.reason.trim())
+    .bind(until)
+    .fetch_one(&state.0.pool)
+    .await?;
+    // Recarga la lista en memoria: el ban aplica al instante.
+    state.0.blacklist.load(&state.0.pool).await;
+    log_action(&state, "add_ip_ban", "ip_ban", id, Some(&cidr)).await?;
+    Ok(encode(&Empty {}))
+}
+
+/// DELETE /v1/admin/ipbans/:id — desactiva un ban de red.
+pub async fn remove_ip_ban(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> FunResult<Response> {
+    auth::require_admin(&state, &headers).await?;
+    let ban_id = parse_uuid(&id)?;
+    let res = sqlx::query("UPDATE ip_bans SET active = FALSE WHERE id = $1")
+        .bind(ban_id)
+        .execute(&state.0.pool)
+        .await?;
+    if res.rows_affected() == 0 {
+        return Err(FunError::NotFound);
+    }
+    state.0.blacklist.load(&state.0.pool).await;
+    log_action(&state, "remove_ip_ban", "ip_ban", ban_id, None).await?;
+    Ok(encode(&Empty {}))
+}
+
+/// POST /v1/admin/devicebans — banea un dispositivo por su HASH (el id en
+/// claro nunca se almacena).
+pub async fn add_device_ban(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> FunResult<Response> {
+    auth::require_admin(&state, &headers).await?;
+    let req = decode::<AdminDeviceBanRequest>(body).await?;
+    let hash = req.device_hash.trim().to_lowercase();
+    let is_hex64 = hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit());
+    if !is_hex64 {
+        return Err(FunError::BadRequest(
+            "device_hash debe ser un SHA-256 en hex (64 caracteres)".to_string(),
+        ));
+    }
+
+    let until = parse_until(req.until_unix)?;
+    sqlx::query(
+        "INSERT INTO device_bans (device_hash, reason, expires_at) VALUES ($1, $2, $3) \
+         ON CONFLICT (device_hash) DO UPDATE SET reason = $2, expires_at = $3",
+    )
+    .bind(&hash)
+    .bind(req.reason.trim())
+    .bind(until)
+    .execute(&state.0.pool)
+    .await?;
+    state.0.blacklist.load(&state.0.pool).await;
+    log_action(&state, "add_device_ban", "device_ban", Uuid::nil(), Some(&hash)).await?;
+    Ok(encode(&Empty {}))
+}
+
+/// DELETE /v1/admin/devicebans/:hash — desbanea un dispositivo.
+pub async fn remove_device_ban(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(hash): Path<String>,
+) -> FunResult<Response> {
+    auth::require_admin(&state, &headers).await?;
+    let hash = hash.trim().to_lowercase();
+    let res = sqlx::query("DELETE FROM device_bans WHERE device_hash = $1")
+        .bind(&hash)
+        .execute(&state.0.pool)
+        .await?;
+    if res.rows_affected() == 0 {
+        return Err(FunError::NotFound);
+    }
+    state.0.blacklist.load(&state.0.pool).await;
+    log_action(&state, "remove_device_ban", "device_ban", Uuid::nil(), Some(&hash)).await?;
+    Ok(encode(&Empty {}))
+}
+
+/// POST /v1/admin/killswitch — interruptor de emergencia: pausa o reactiva
+/// publicaciones y comentarios EN VIVO (sin reiniciar el servidor).
+pub async fn set_kill_switch(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> FunResult<Response> {
+    auth::require_admin(&state, &headers).await?;
+    let req = decode::<AdminKillSwitchRequest>(body).await?;
+    state
+        .0
+        .kill
+        .store(req.enabled, std::sync::atomic::Ordering::Relaxed);
+    let detail = if req.enabled {
+        format!("pausado: {}", req.reason.trim())
+    } else {
+        "reanudado".to_string()
+    };
+    log_action(&state, "kill_switch", "server", Uuid::nil(), Some(&detail)).await?;
+    Ok(encode(&Empty {}))
+}
+
+/// Fecha de fin de un ban desde unix (0 o negativo = permanente = NULL).
+fn parse_until(until_unix: i64) -> FunResult<Option<time::OffsetDateTime>> {
+    if until_unix <= 0 {
+        return Ok(None);
+    }
+    time::OffsetDateTime::from_unix_timestamp(until_unix)
+        .map(Some)
+        .map_err(|_| FunError::BadRequest("fecha de fin no válida".to_string()))
 }
 
 async fn log_action(

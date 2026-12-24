@@ -127,6 +127,10 @@ dependencies {
     // Credenciales cifradas con Android Keystore.
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
+    // FUN SECURE R2 — caché local cifrada (SQLCipher sobre Room).
+    implementation("net.zetetic:sqlcipher-android:4.5.6")
+    implementation("androidx.sqlite:sqlite-ktx:2.4.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

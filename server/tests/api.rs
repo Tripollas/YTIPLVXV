@@ -33,11 +33,20 @@ fn test_config(db: &str) -> Config {
         read_limit_per_ip_per_minute: 100_000,
         mutate_limit_per_ip_per_minute: 100_000,
         ws_limit_per_ip_per_minute: 100_000,
+        // Capas anti-abuso: desactivadas por defecto en pruebas (cada prueba
+        // de seguridad ajusta su valor concreto).
+        pow_difficulty_bits: 0,
+        pow_challenge_ttl_seconds: 300,
+        duplicate_window_seconds: 1_800,
+        velocity_posts_per_minute: 1_000_000,
+        kill_posts: false,
         max_db_connections: 5,
     }
 }
 
 const TABLES: &[&str] = &[
+    "ip_bans",
+    "device_bans",
     "idempotency_keys",
     "votes",
     "comments",
@@ -234,6 +243,7 @@ async fn crear_publicacion_y_persistir_tras_reinicio() {
         &CreatePostRequest {
             content: "¿Y si hacemos que FUN FUN sea el rincón más extraño de internet?".into(),
             idempotency_key: String::new(),
+            ..Default::default()
         },
         Some(&id.session_token),
     )
@@ -263,6 +273,7 @@ async fn votar_cambiar_y_retirar_voto() {
         &CreatePostRequest {
             content: "voto de prueba".into(),
             idempotency_key: String::new(),
+            ..Default::default()
         },
         Some(&a.session_token),
     )
@@ -332,6 +343,7 @@ async fn votos_concurrentes_del_mismo_usuario_no_duplican() {
         &CreatePostRequest {
             content: "carrera de votos".into(),
             idempotency_key: String::new(),
+            ..Default::default()
         },
         Some(&a.session_token),
     )
@@ -388,6 +400,7 @@ async fn votos_concurrentes_de_usuarios_distintos_suman() {
         &CreatePostRequest {
             content: "sumando votos".into(),
             idempotency_key: String::new(),
+            ..Default::default()
         },
         Some(&author.session_token),
     )
@@ -440,6 +453,7 @@ async fn comentarios_respuestas_y_permisos() {
         &CreatePostRequest {
             content: "post con comentarios".into(),
             idempotency_key: String::new(),
+            ..Default::default()
         },
         Some(&a.session_token),
     )
@@ -553,6 +567,7 @@ async fn limita_spam_de_publicaciones() {
                 CreatePostRequest {
                     content: format!("spam {i}"),
                     idempotency_key: String::new(),
+                    ..Default::default()
                 }
                 .encode_to_vec(),
             )
@@ -570,6 +585,7 @@ async fn limita_spam_de_publicaciones() {
             CreatePostRequest {
                 content: "spam 4".into(),
                 idempotency_key: String::new(),
+                ..Default::default()
             }
             .encode_to_vec(),
         )
@@ -592,6 +608,7 @@ async fn reportes_funcionan() {
         &CreatePostRequest {
             content: "contenido reportable".into(),
             idempotency_key: String::new(),
+            ..Default::default()
         },
         Some(&a.session_token),
     )
@@ -660,6 +677,7 @@ async fn bloqueos_ocultan_contenido_y_impiden_interaccion() {
         &CreatePostRequest {
             content: "post de b".into(),
             idempotency_key: String::new(),
+            ..Default::default()
         },
         Some(&b.session_token),
     )
@@ -732,6 +750,7 @@ async fn idempotencia_evita_publicaciones_duplicadas() {
     let msg = CreatePostRequest {
         content: "reintento de red".into(),
         idempotency_key: "clave-1".into(),
+        ..Default::default()
     };
     let p1: Post = post_pb(&base, "/v1/posts", &msg, Some(&a.session_token)).await;
     let p2: Post = post_pb(&base, "/v1/posts", &msg, Some(&a.session_token)).await;
@@ -762,6 +781,7 @@ async fn rechaza_contenido_y_nombres_no_validos() {
             CreatePostRequest {
                 content: long,
                 idempotency_key: String::new(),
+                ..Default::default()
             }
             .encode_to_vec(),
         )
@@ -917,6 +937,7 @@ async fn administracion_elimina_y_suspende() {
         &CreatePostRequest {
             content: "para moderar".into(),
             idempotency_key: String::new(),
+            ..Default::default()
         },
         Some(&a.session_token),
     )
@@ -995,6 +1016,7 @@ async fn paginacion_por_cursor() {
             &CreatePostRequest {
                 content: format!("pagina {i}"),
                 idempotency_key: String::new(),
+                ..Default::default()
             },
             Some(&a.session_token),
         )
@@ -1037,6 +1059,7 @@ async fn eliminar_publicacion_propia_y_rechazo_ajena() {
         &CreatePostRequest {
             content: "mio".into(),
             idempotency_key: String::new(),
+            ..Default::default()
         },
         Some(&a.session_token),
     )
@@ -1121,6 +1144,7 @@ async fn rafaga_impide_publicar_dos_veces_seguidas() {
         CreatePostRequest {
             content: content.into(),
             idempotency_key: String::new(),
+            ..Default::default()
         }
         .encode_to_vec()
     };
@@ -1164,6 +1188,7 @@ async fn guardia_por_ip_corta_hordas_de_mutaciones() {
         CreatePostRequest {
             content: content.into(),
             idempotency_key: String::new(),
+            ..Default::default()
         }
         .encode_to_vec()
     };
@@ -1337,6 +1362,417 @@ async fn cambiar_de_nombre_tiene_limite_propio() {
             }
             .encode_to_vec(),
         )
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 429, "rate_limited").await;
+}
+
+// ---------- FUN SECURE R2: capas anti-abuso nuevas ----------
+
+/// El PoW es obligatorio para publicar (con dificultad > 0): sin desafío se
+/// rechaza, con desafío resuelto se publica y el desafío no se puede reutilizar.
+#[tokio::test]
+async fn publicacion_exige_prueba_de_trabajo() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app_with(true, |c| {
+        c.pow_difficulty_bits = 8;
+        c.post_burst_seconds = 0;
+    })
+    .await;
+    let id = create_identity(&base).await;
+
+    // Sin PoW: rechaza con 400 pow_required.
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(
+            CreatePostRequest {
+                content: "sin pow".into(),
+                idempotency_key: String::new(),
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 400, "pow_required").await;
+
+    // Pide el desafío, lo resuelve y publica.
+    let ch: PowChallengeResponse = pb(
+        client()
+            .get(format!("{base}/v1/pow/challenge"))
+            .header("X-Fun-Protocol", "1")
+            .header("Authorization", format!("Bearer {}", id.session_token))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ch.difficulty_bits, 8);
+    let salt = funfun_server::hex::decode(&ch.salt).unwrap();
+    let nonce = funfun_server::pow::solve_nonce(&salt, &ch.challenge_id, ch.difficulty_bits);
+
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(
+            CreatePostRequest {
+                content: "con pow".into(),
+                idempotency_key: String::new(),
+                pow_challenge_id: ch.challenge_id.clone(),
+                pow_nonce: nonce,
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200, "PoW válido debe pasar");
+
+    // El mismo desafío no se puede reutilizar.
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(
+            CreatePostRequest {
+                content: "otra vez".into(),
+                idempotency_key: String::new(),
+                pow_challenge_id: ch.challenge_id,
+                pow_nonce: nonce,
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 400, "pow_required").await;
+}
+
+/// El mismo contenido pegado dos veces se rechaza (anti "pegar el mismo spam
+/// 50 veces"), aunque cambie la clave de idempotencia.
+#[tokio::test]
+async fn contenido_duplicado_se_rechaza() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app_with(true, |c| {
+        c.post_burst_seconds = 0;
+    })
+    .await;
+    let id = create_identity(&base).await;
+
+    let mk = |key: &str| {
+        CreatePostRequest {
+            content: "spam repetido igualito".into(),
+            idempotency_key: key.into(),
+            ..Default::default()
+        }
+        .encode_to_vec()
+    };
+
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(mk("clave-1"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+
+    // Mismo contenido (u otra capitalización/espacios) → 409 conflict.
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(
+            CreatePostRequest {
+                content: "SPAM   repetido   IGUALITO".into(),
+                idempotency_key: "clave-2".into(),
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 409, "conflict").await;
+}
+
+/// El interruptor de emergencia pausa publicaciones al instante y las
+/// lecturas siguen funcionando; al apagarlo todo vuelve a la normalidad.
+#[tokio::test]
+async fn interruptor_de_emergencia_pausa_publicaciones() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app_with(true, |c| {
+        c.post_burst_seconds = 0;
+    })
+    .await;
+    let id = create_identity(&base).await;
+
+    let admin = |msg: AdminKillSwitchRequest| {
+        client()
+            .post(format!("{base}/v1/admin/killswitch"))
+            .header("X-Fun-Protocol", "1")
+            .header("Content-Type", "application/x-protobuf")
+            .header("Authorization", "Bearer test-admin-token")
+            .body(msg.encode_to_vec())
+    };
+
+    let resp = admin(AdminKillSwitchRequest {
+        enabled: true,
+        reason: "ataque de spam".into()
+    })
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+
+    // Publicar → 503 maintenance; leer el feed → 200.
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(
+            CreatePostRequest {
+                content: "durante el ataque".into(),
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 503, "maintenance").await;
+
+    let resp = client()
+        .get(format!("{base}/v1/posts?limit=10"))
+        .header("X-Fun-Protocol", "1")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200, "las lecturas siguen activas");
+
+    // Se apaga el interruptor y se puede publicar de nuevo.
+    let resp = admin(AdminKillSwitchRequest {
+        enabled: false,
+        reason: String::new()
+    })
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(
+            CreatePostRequest {
+                content: "tras el ataque".into(),
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+}
+
+/// Un ban de red (CIDR) bloquea TODAS las peticiones desde esa red, con
+/// sesión o sin ella, hasta que el administrador lo retire.
+#[tokio::test]
+async fn ban_de_red_bloquea_todas_las_peticiones() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app(true).await;
+    let id = create_identity(&base).await;
+
+    // Un CIDR malformado se rechaza (probado ANTES de banear la red propia).
+    let resp = client()
+        .post(format!("{base}/v1/admin/ipbans"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", "Bearer test-admin-token")
+        .body(
+            AdminIpBanRequest {
+                cidr: "no-es-un-cidr".into(),
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 400, "bad_request").await;
+
+    // Banea la red de pruebas (loopback /8).
+    let resp = client()
+        .post(format!("{base}/v1/admin/ipbans"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", "Bearer test-admin-token")
+        .body(
+            AdminIpBanRequest {
+                cidr: "127.0.0.0/8".into(),
+                reason: "horda de spam".into(),
+                until_unix: 0
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+
+    // Lectura autenticada desde la red baneada → 403 banned.
+    let resp = client()
+        .get(format!("{base}/v1/posts?limit=5"))
+        .header("X-Fun-Protocol", "1")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 403, "banned").await;
+}
+
+/// La sesión queda vinculada al dispositivo que la creó: un token robado
+/// usado desde otro dispositivo se rechaza; restaurar con la clave de
+/// recuperación re-vincula al dispositivo nuevo.
+#[tokio::test]
+async fn sesion_vinculada_a_dispositivo() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app(true).await;
+
+    // Crea la identidad DECLARANDO el dispositivo A.
+    let resp = client()
+        .post(format!("{base}/v1/identity"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("X-Fun-Device", "dispositivo-alfa-123")
+        .body(CreateIdentityRequest::default().encode_to_vec())
+        .send()
+        .await
+        .unwrap();
+    let id: IdentityResponse = pb(resp).await;
+
+    // El mismo dispositivo funciona.
+    let resp = client()
+        .get(format!("{base}/v1/posts?limit=5"))
+        .header("X-Fun-Protocol", "1")
+        .header("X-Fun-Device", "dispositivo-alfa-123")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+
+    // Otro dispositivo con el MISMO token → 403 (token robado).
+    let resp = client()
+        .get(format!("{base}/v1/posts?limit=5"))
+        .header("X-Fun-Protocol", "1")
+        .header("X-Fun-Device", "dispositivo-robado-456")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 403, "forbidden").await;
+
+    // Restaurar con la clave re-vincula al dispositivo nuevo.
+    let resp = client()
+        .post(format!("{base}/v1/identity/restore"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("X-Fun-Device", "dispositivo-nuevo-789")
+        .body(
+            RestoreIdentityRequest {
+                recovery_key: id.recovery_key.clone()
+            }
+            .encode_to_vec(),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200, "restaurar re-vincula");
+    let nuevo: IdentityResponse = pb(resp).await;
+
+    let resp = client()
+        .get(format!("{base}/v1/posts?limit=5"))
+        .header("X-Fun-Protocol", "1")
+        .header("X-Fun-Device", "dispositivo-nuevo-789")
+        .header("Authorization", format!("Bearer {}", nuevo.session_token))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+}
+
+/// El detector de velocidad frena ráfagas sostenidas y el castigo progresivo
+/// deja de permitir reintentos gratis.
+#[tokio::test]
+async fn detector_de_velocidad_frena_rafagas_sostenidas() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app_with(true, |c| {
+        c.post_burst_seconds = 0;
+        c.post_limit_per_hour = 100;
+        c.velocity_posts_per_minute = 2;
+    })
+    .await;
+    let id = create_identity(&base).await;
+
+    let mk = |content: String| {
+        CreatePostRequest {
+            content,
+            ..Default::default()
+        }
+        .encode_to_vec()
+    };
+
+    for i in 0..2 {
+        let resp = client()
+            .post(format!("{base}/v1/posts"))
+            .header("X-Fun-Protocol", "1")
+            .header("Content-Type", "application/x-protobuf")
+            .header("Authorization", format!("Bearer {}", id.session_token))
+            .body(mk(format!("rápida {i}: texto distinto cada vez")))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200, "dentro del cupo de velocidad");
+    }
+
+    // Tercera en menos de 60 s: supera el máximo sostenido → 429 con aviso.
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(mk("tercera rapidísima: texto distinto".into()))
+        .send()
+        .await
+        .unwrap();
+    expect_error(resp, 429, "rate_limited").await;
+
+    // Insistir sigue costando: la escalera de castigo está activa.
+    let resp = client()
+        .post(format!("{base}/v1/posts"))
+        .header("X-Fun-Protocol", "1")
+        .header("Content-Type", "application/x-protobuf")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .body(mk("cuarta rapidísima: texto distinto".into()))
         .send()
         .await
         .unwrap();

@@ -22,13 +22,18 @@ import com.funfun.app.proto.TargetType
 import com.funfun.app.proto.UpdateNameRequest
 import com.funfun.app.proto.User
 import com.funfun.app.proto.VoteRequest
+import com.funfun.app.proto.PowChallengeResponse
 import com.funfun.app.proto.WsClientFrame
 import com.funfun.app.proto.WsServerFrame
+import com.funfun.app.util.EnvCheck
+import okhttp3.CertificatePinner
+import okhttp3.ConnectionSpec
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.TlsVersion
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
@@ -50,11 +55,37 @@ class ApiException(val code: String, val httpStatus: Int, detail: String) :
  */
 class FunApi {
 
+    /** Proveedor del id de dispositivo (lo inyecta AppContainer con SecurePrefs). */
+    @Volatile
+    var deviceProvider: (() -> String)? = null
+
     private val protobuf = "application/x-protobuf".toMediaType()
+
+    // FUN SECURE R2 — TLS 1.3 exclusivo: versiones viejas del protocolo fuera.
+    private val tls13 = ConnectionSpec.Builder(ConnectionSpec.RESTRICTED_TLS)
+        .tlsVersions(TlsVersion.TLS_1_3)
+        .build()
+
+    // FUN SECURE R2 — certificate pinning: la app solo acepta la cadena real
+    // del servidor (leaf actual, intermedio GTS WE1 y raíz GTS Root R4).
+    // Con la raíz e intermedio pineados, la renovación del leaf no rompe la
+    // app; si Render cambiara de autoridad, hay que publicar pines nuevos
+    // (procedimiento en docs/SECURITY.md).
+    private val pinner = CertificatePinner.Builder()
+        .add(
+            "ytiplvxv.onrender.com",
+            "sha256/QPI0fij4f9IFNgdTG+qw55e/WWB5PK5Ev5MO8QB3PAg=",
+            "sha256/kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=",
+            "sha256/mEflZT5enoR1FuXLgYYGqnVEoZvmf9c2bVBpiOjYQ0c=",
+        )
+        .build()
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
+        .connectionSpecs(listOf(tls13))
+        .certificatePinner(pinner)
         .build()
 
     /**
@@ -76,6 +107,11 @@ class FunApi {
             .url(baseUrl() + path)
             .header("X-Fun-Protocol", BuildConfig.PROTOCOL_VERSION.toString())
         token?.let { builder.header("Authorization", "Bearer $it") }
+        // Vinculación sesión↔dispositivo: el id propio y estable por instalación.
+        deviceProvider?.let { builder.header("X-Fun-Device", it()) }
+        // Señal suave de entorno manipulado (root/emulador/Frida): el servidor
+        // decide qué hacer con ella; la app nunca bloquea por sí sola.
+        if (EnvCheck.isRisky()) builder.header("X-Fun-Env-Risky", "1")
         val payload = (body ?: ByteArray(0)).toRequestBody(protobuf)
         when (method) {
             "POST" -> builder.post(payload)
@@ -149,7 +185,13 @@ class FunApi {
         return execute(request("GET", query, token = token)) { ListPostsResponse.parseFrom(it) }
     }
 
-    suspend fun createPost(token: String, content: String, idempotencyKey: String): Post =
+    suspend fun createPost(
+        token: String,
+        content: String,
+        idempotencyKey: String,
+        powChallengeId: String = "",
+        powNonce: Long = 0L,
+    ): Post =
         execute(
             request(
                 "POST",
@@ -157,10 +199,20 @@ class FunApi {
                 CreatePostRequest.newBuilder()
                     .setContent(content)
                     .setIdempotencyKey(idempotencyKey)
+                    .setPowChallengeId(powChallengeId)
+                    .setPowNonce(powNonce)
                     .build().toByteArray(),
                 token,
             ),
         ) { Post.parseFrom(it) }
+
+    // ---------- Anti-spam (PoW) ----------
+
+    /** Pide un desafío de prueba de trabajo para poder publicar. */
+    suspend fun getPowChallenge(token: String): PowChallengeResponse =
+        execute(request("GET", "/v1/pow/challenge", token = token)) {
+            PowChallengeResponse.parseFrom(it)
+        }
 
     suspend fun editPost(token: String, postId: String, content: String): Post =
         execute(
@@ -271,8 +323,12 @@ class FunApi {
      */
     fun connectWs(token: String, onCount: (Int) -> Unit, onClosed: () -> Unit): WebSocket {
         val url = baseUrl().replaceFirst("http", "ws") + "/v1/ws"
+        val wsRequest = Request.Builder()
+            .url(url)
+            .header("X-Fun-Protocol", BuildConfig.PROTOCOL_VERSION.toString())
+        deviceProvider?.let { wsRequest.header("X-Fun-Device", it()) }
         return client.newWebSocket(
-            Request.Builder().url(url).build(),
+            wsRequest.build(),
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     val auth = WsClientFrame.newBuilder().setAuthToken(token).build()

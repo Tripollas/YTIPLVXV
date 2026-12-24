@@ -10,6 +10,7 @@ import com.funfun.app.data.toUi
 import com.funfun.app.di.AppContainer
 import com.funfun.app.proto.IdentityResponse
 import com.funfun.app.proto.TargetType
+import com.funfun.app.util.PowSolver
 import com.funfun.app.util.isReducedMotion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,6 +35,8 @@ fun friendlyError(e: Exception): String {
         "rate_limited" -> "Vas demasiado rápido. Espera un momento e inténtalo de nuevo."
         "banned" -> api.message
         "not_found" -> "Eso ya no existe."
+        "conflict" -> "Ya publicaste ese mismo contenido hace poco. Cambia el texto e inténtalo de nuevo."
+        "maintenance" -> "Las publicaciones están pausadas un momento. Vuelve a intentarlo en un rato."
         else -> api.message
     }
 }
@@ -203,8 +206,23 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
         _ui.value = _ui.value.copy(publishing = true)
         viewModelScope.launch {
             try {
+                // FUN SECURE R2 — PoW: se pide el desafío, se resuelve en el
+                // móvil (<1 s para una persona) y se adjunta a la publicación.
+                // Para un spammer que publica miles por segundo, inviable.
+                val challenge = api.getPowChallenge(t)
+                val nonce = if (challenge.difficultyBits > 0) {
+                    PowSolver.solve(challenge.salt, challenge.challengeId, challenge.difficultyBits)
+                } else {
+                    0L // PoW desactivado en el servidor
+                }
                 // Idempotencia: un reintento de red no crea duplicados.
-                val post = api.createPost(t, content, UUID.randomUUID().toString())
+                val post = api.createPost(
+                    t,
+                    content,
+                    UUID.randomUUID().toString(),
+                    challenge.challengeId,
+                    nonce,
+                )
                 container.cache.upsert(listOf(post.toUi().toEntity()))
                 _ui.value = _ui.value.copy(publishing = false)
                 onPublished()

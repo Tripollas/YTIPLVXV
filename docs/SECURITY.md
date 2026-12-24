@@ -35,10 +35,24 @@ guarda credenciales propias de forma cifrada y nunca contiene secretos globales.
   APK (la firma de release usa secretos externos de CI, nunca archivos en el repo).
 - Play Integrity API: evaluado como trabajo futuro para distribución en Play
   (ver `docs/PROGRESS.md`); no se incluyó en v0.1 para no atar la app a Play.
-- Certificate pinning: NO activado deliberadamente. Sin un mecanismo de
-  rotación y recuperación (p. ej. endpoints con respaldo y ventanas de
-  actualización), el pinning puede bloquear a usuarios legítimos. Documentado
-  como decisión explícita; HTTPS con validación estándar de certificados.
+- Certificate pinning ACTIVADO (FUN SECURE R2) en dos capas: OkHttp
+  `CertificatePinner` (leaf actual + intermedio GTS WE1 + raíz GTS Root R4)
+  y `pin-set` en Network Security Config con vencimiento de respaldo. Con la
+  raíz e intermedio pineados, la renovación del leaf (cada ~90 días) no
+  rompe nada. **Procedimiento si Render cambia de autoridad certificadora**:
+  1. `openssl s_client -connect ytiplvxv.onrender.com:443 -showcerts`
+  2. Recalcular pines: `openssl x509 -in cert.pem -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64`
+  3. Actualizar `FunApi.kt` (pinner) y `network_security_config.xml` (pin-set).
+  4. Publicar nueva versión. La app vieja seguiría conectándose por el
+     pin-set de la plataforma, que expira y cae a validación estándar.
+- TLS 1.3 exclusivo en el cliente (`ConnectionSpec` con solo `TLS_1_3`):
+  versiones viejas del protocolo quedan desactivadas en la app.
+- Caché local cifrada: Room abre la base con SQLCipher (AES-256); la frase
+  de paso (256 bits aleatorios por instalación) vive en
+  EncryptedSharedPreferences.
+- Detección suave de entornos manipulados (`util/EnvCheck.kt`): root,
+  emulador o Frida marcan las peticiones con `X-Fun-Env-Risky: 1`; la app
+  NUNCA bloquea por sí sola (evita molestar a usuarios legítimos).
 
 ## Protección de comunicaciones
 
@@ -99,3 +113,42 @@ guarda credenciales propias de forma cifrada y nunca contiene secretos globales.
    moderación conviene un panel con cuentas de moderador (v0.2+).
 5. **Secretos de CI**: la firma release depende de secretos que el propietario
    debe configurar; sin ellos se genera APK release sin firmar.
+
+## FUN SECURE R2 — endurecimiento anti-horda (post-ataque)
+
+Respuesta al ataque de "publicaciones cada segundo". Defensa en profundidad:
+cada capa funciona aunque las demás fallen.
+
+### Capas del servidor (en orden de ejecución)
+
+| Capa | Qué hace | Configuración |
+|---|---|---|
+| Lista negra | Bans de red (CIDR IPv4 / IPv6 exacta) y de dispositivo con expiración; aplican ANTES de cualquier límite | `POST /v1/admin/ipbans`, `POST /v1/admin/devicebans` |
+| Límites per-IP | Lecturas, mutaciones y sockets nuevos con cupos separados por IP real (X-Forwarded-For, entrada derecha) | `READ_/MUTATE_/WS_LIMIT_PER_IP_PER_MINUTE` |
+| Interruptor de emergencia | Pausa publicaciones y comentarios EN VIVO; las lecturas siguen | `POST /v1/admin/killswitch`, `FUNFUN_DISABLE_POSTS=1` al arrancar |
+| Castigo progresivo | Cada ofensa escala: aviso → enfriamiento (60 s, 15 min, 1 h) → suspensión 24 h → permanente; la suspensión REVOCAL LAS SESIONES y banea en cascada (dispositivo + última IP) | fijo en `abuse.rs` |
+| Ráfagas por identidad | 1 publicación / 30 s, 1 comentario / 10 s | `POST_BURST_SECONDS`, `COMMENT_BURST_SECONDS` |
+| Detector de velocidad | Máximo sostenido de publicaciones por minuto; superarlo alimenta el castigo | `VELOCITY_POSTS_PER_MINUTE` (6) |
+| PoW (prueba de trabajo) | Para PUBLICAR: el cliente resuelve SHA-256 con `POW_DIFFICULTY_BITS` ceros iniciales (<1 s en un móvil; inviable para spam masivo). Verificación del servidor: 1 hash | `POW_DIFFICULTY_BITS` (16), `POW_CHALLENGE_TTL_SECONDS` (300) |
+| Anti-duplicado | El mismo contenido normalizado (minúsculas, espacios colapsados) no puede volver a publicarse en la ventana | `DUPLICATE_WINDOW_SECONDS` (1800) |
+| Cupos por identidad | Publicaciones/hora, comentarios/hora, votos/minuto | `*_LIMIT_*` |
+
+### Vinculación sesión ↔ dispositivo
+
+- La app genera un id de dispositivo PROPIO (128 bits aleatorios por
+  instalación, sin IMEI ni identificadores del sistema) y lo envía en la
+  cabecera `X-Fun-Device`; el servidor guarda SHA-256(pepper, id).
+- Primera petición con cabecera: el usuario ADOPTA el dispositivo.
+- Ya vinculado: el mismo token desde OTRO dispositivo → 403 (token robado).
+- Restaurar con la clave de recuperación re-vincula al dispositivo nuevo
+  (la clave manda: cambiar de teléfono funciona).
+- Ban en cascada: al suspender a alguien se revocan sus sesiones y quedan
+  bloqueados su último dispositivo y su última IP conocidos.
+
+### Qué NO es (honestidad)
+
+- El PoW, la ofuscación y el device binding SUBEN EL COSTO del ataque; no
+  son criptografía infalible. La autoridad sigue siendo el servidor y sus
+  límites por IP, que son la capa que frena a un atacante con identidades
+  desechables.
+- El observador de red del dispositivo sigue viendo el host por TLS/SNI.

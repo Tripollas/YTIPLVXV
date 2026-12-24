@@ -76,3 +76,37 @@ Cambios solicitados por el propietario tras el primer despliegue real:
   release). Ver limitación honesta en SECURITY.md (TLS/SNI).
 - **Bugfix Android**: el retroceso de reconexión del WebSocket ya se reinicia
   tras una conexión estable (>60 s); antes crecía hasta 60 s para siempre.
+
+## FUN SECURE R2 — endurecimiento anti-horda (2026-12-24)
+
+Respuesta completa al ataque de spam. Capas nuevas (ver SECURITY.md):
+
+- **Castigo progresivo**: aviso → enfriamiento 60 s → 15 min → 1 h →
+  suspensión 24 h → permanente; la suspensión revoca TODAS las sesiones y
+  banea en cascada (dispositivo + última IP conocida).
+- **PoW para publicar**: SHA-256 con 16 bits de cero (<1 s en móvil, inviable
+  para spam masivo); desafíos de un solo uso con TTL de 5 min
+  (`/v1/pow/challenge` + solver en `PowSolver.kt` con vector compartido
+  probado en CI por ambos lados).
+- **Anti-duplicado**: mismo contenido normalizado → 409 durante 30 min.
+- **Detector de velocidad**: máximo sostenido de posts/minuto alimenta la
+  escalera de castigos.
+- **Interruptor de emergencia**: pausa publicaciones/comentarios en vivo
+  (`POST /v1/admin/killswitch`) o al arrancar (`FUNFUN_DISABLE_POSTS=1`).
+- **Bans de red y dispositivo**: CIDR IPv4 + IPv6 exacta y hashes de
+  dispositivo con expiración (`ip_bans`, `device_bans`; migración 0004).
+- **Vinculación sesión↔dispositivo**: id propio aleatorio (128 bits, sin
+  IMEI) en cabecera `X-Fun-Device`; token desde otro dispositivo → 403;
+  restaurar re-vincula.
+- **Certificate pinning** (OkHttp + Network Security Config) con la cadena
+  real del servidor (GTS WE1 / GTS Root R4) + TLS 1.3 exclusivo.
+- **SQLCipher**: la caché Room queda cifrada en disco.
+- **Detección suave** de root/emulador/Frida (solo marca, nunca bloquea).
+- **CI**: `cargo audit` (informativo) + Dependabot semanal (cargo, gradle,
+  actions).
+- **docs/OPS.md** nuevo: backups de PostgreSQL, mínimos privilegios,
+  no-root, checklist de reacción ante ataque.
+- R8 en modo full (`android.enableR8.fullMode=true`).
+
+Tests nuevos: PoW (valida, reusa y rechaza), duplicados, kill switch,
+ban de red, device binding y detector de velocidad.

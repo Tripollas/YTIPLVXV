@@ -41,3 +41,7 @@
 # el classpath de R8; son inofensivas en runtime.
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
+
+# FUN SECURE R2 — SQLCipher (caché local cifrada con JNI)
+-keep class net.zetetic.database.** { *; }
+-dontwarn net.zetetic.database.**

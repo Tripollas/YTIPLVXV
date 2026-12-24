@@ -36,6 +36,20 @@ pub struct Config {
     pub mutate_limit_per_ip_per_minute: u32,
     /// Máximo de conexiones WebSocket nuevas por IP y minuto.
     pub ws_limit_per_ip_per_minute: u32,
+    /// Dificultad del PoW de publicaciones (bits de cero iniciales de
+    /// SHA-256). 0 lo desactiva; 16 cuesta <1 s en un móvil (~65k hashes).
+    pub pow_difficulty_bits: u32,
+    /// Vida útil de un desafío PoW en segundos (emitido → consumido).
+    pub pow_challenge_ttl_seconds: u64,
+    /// Ventana anti-duplicado: el mismo contenido normalizado no puede
+    /// volver a publicarse durante estos segundos.
+    pub duplicate_window_seconds: u64,
+    /// Máximo sostenido de publicaciones en 60 s (detector de velocidad);
+    /// superarlo alimenta el castigo progresivo.
+    pub velocity_posts_per_minute: u32,
+    /// Interruptor de emergencia inicial (FUNFUN_DISABLE_POSTS=1): pausa
+    /// publicaciones y comentarios al arrancar; el admin lo alterna en vivo.
+    pub kill_posts: bool,
     pub max_db_connections: u32,
 }
 
@@ -71,9 +85,25 @@ impl Config {
             read_limit_per_ip_per_minute: env_num("READ_LIMIT_PER_IP_PER_MINUTE", 240),
             mutate_limit_per_ip_per_minute: env_num("MUTATE_LIMIT_PER_IP_PER_MINUTE", 120),
             ws_limit_per_ip_per_minute: env_num("WS_LIMIT_PER_IP_PER_MINUTE", 10),
+            pow_difficulty_bits: env_num("POW_DIFFICULTY_BITS", 16),
+            pow_challenge_ttl_seconds: env_num("POW_CHALLENGE_TTL_SECONDS", 300),
+            duplicate_window_seconds: env_num("DUPLICATE_WINDOW_SECONDS", 1_800),
+            velocity_posts_per_minute: env_num("VELOCITY_POSTS_PER_MINUTE", 6),
+            kill_posts: env_bool("FUNFUN_DISABLE_POSTS"),
             max_db_connections: env_num("MAX_DB_CONNECTIONS", 10),
         }
     }
+}
+
+fn env_bool(key: &str) -> bool {
+    matches!(
+        env::var(key)
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase()
+            .as_str(),
+        "1" | "true" | "yes" | "on"
+    )
 }
 
 fn env_num<T: std::str::FromStr>(key: &str, default: T) -> T {

@@ -29,6 +29,10 @@ async fn main() {
 
     let state = AppState::new(pool, cfg.clone());
 
+    // Carga en memoria la lista negra de redes y dispositivos (ip_bans y
+    // device_bans): los bans activos aplican desde el arranque.
+    state.0.blacklist.load(&state.0.pool).await;
+
     // Difusión periódica del número de usuarios conectados (presencia en memoria).
     {
         let state = state.clone();
