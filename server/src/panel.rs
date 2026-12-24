@@ -130,8 +130,10 @@ async fn log_action(
 
 // ---------- página y sesión ----------
 
-/// GET / — la página del panel (embebida, sin recursos externos).
-async fn index() -> Html<&'static str> {
+/// GET / — la página del panel (embebida, sin recursos externos). Es
+/// `pub(crate)` porque el router principal también la sirve en la variante
+/// de la URL con slash final, que `nest` no cubre.
+pub(crate) async fn index() -> Html<&'static str> {
     Html(include_str!("panel.html"))
 }
 

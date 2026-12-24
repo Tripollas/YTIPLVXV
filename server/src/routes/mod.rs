@@ -60,9 +60,16 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/admin/killswitch", post(admin::set_kill_switch))
         // Panel de administración (FUN GUARD R2): montado en una URL secreta
         // y larga (ADMIN_PANEL_PATH) con su propio login y sesión corta.
+        // `nest` solo cubre la variante exacta del prefijo, así que la URL
+        // con slash final (".../") se sirve aparte: quien copie el enlace
+        // con la barra incluida no debe recibir un 404.
         .nest(
             &format!("/{}", state.0.cfg.admin_panel_path),
             crate::panel::router(),
+        )
+        .route(
+            &format!("/{}/", state.0.cfg.admin_panel_path),
+            get(crate::panel::index),
         )
         .layer(middleware::from_fn(check_protocol_version))
         .layer(middleware::from_fn_with_state(

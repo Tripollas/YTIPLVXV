@@ -1815,6 +1815,20 @@ async fn panel_get(base: &str, path: &str, token: &str) -> reqwest::Response {
         .unwrap()
 }
 
+/// La página del panel carga igual con y sin slash final: `nest` solo cubre
+/// la variante exacta del prefijo y la URL con barra devolvía 404.
+#[tokio::test]
+async fn panel_pagina_con_y_sin_slash_final() {
+    let _g = TEST_LOCK.lock().await;
+    let (base, _pool) = spawn_app(true).await;
+    for url in [panel(&base), format!("{}/", panel(&base))] {
+        let resp = client().get(&url).send().await.unwrap();
+        assert_eq!(resp.status().as_u16(), 200, "debe cargar {url}");
+        let body = resp.text().await.unwrap();
+        assert!(body.contains("FUN GUARD"), "es la página del panel");
+    }
+}
+
 /// El flujo completo del panel: bootstrap del raíz (doble verificación),
 /// login con clave de recuperación, anuncios visibles en el feed, filtro de
 /// palabras con error genérico, métricas y revocación de sesión al cerrar.

@@ -353,10 +353,14 @@ let TOKEN = sessionStorage.getItem("fun_guard_token") || "";
 let MYROLE = "";
 
 // ---------- utilidades ----------
+// Base absoluta de la API: la página puede servirse con o sin slash
+// final y una ruta relativa ("api/...") resolvería mal en el navegador.
+const API_BASE = location.pathname.replace(/\/+$/, "") + "/api/";
+
 async function api(path, opts = {}) {
   const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
   if (TOKEN) headers["Authorization"] = "Bearer " + TOKEN;
-  const resp = await fetch("api/" + path, Object.assign({}, opts, { headers }));
+  const resp = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
   if (resp.status === 401) { logout(); throw new Error("sesión expirada"); }
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(data.message || "error " + resp.status);
