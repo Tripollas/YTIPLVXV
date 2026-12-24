@@ -12,6 +12,7 @@ use crate::error::{FunError, FunResult};
 use crate::proto::PowChallengeResponse;
 use crate::routes::encode;
 use crate::state::AppState;
+use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use rand::RngCore;

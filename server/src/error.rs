@@ -66,7 +66,7 @@ impl IntoResponse for FunError {
         // RateLimited lleva la cabecera Retry-After: se construye aparte.
         if let FunError::RateLimited(message, secs) = &self {
             let mut headers = axum::http::HeaderMap::new();
-            let value = axum::http::HeaderValue::from_str(&secs.max(1).to_string())
+            let value = axum::http::HeaderValue::from_str(&(*secs).max(1).to_string())
                 .unwrap_or_else(|_| axum::http::HeaderValue::from_static("60"));
             headers.insert(axum::http::header::RETRY_AFTER, value);
             return (
