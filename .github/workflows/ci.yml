@@ -148,4 +148,12 @@ jobs:
         run: cargo install cargo-audit --locked
       - name: Auditar dependencias del servidor
         working-directory: server
-        run: cargo audit
+        # Excepciones documentadas: ambas viven SOLO en el grafo de build del
+        # proc-macro de sqlx (feature "macros", necesario para sqlx::migrate!);
+        # el binario de producción únicamente enlaza el driver Postgres y nunca
+        # abre conexiones MySQL ni SQLite.
+        # - RUSTSEC-2026-0459: libsqlite3-sys (SQLite en C, CVE-2026-1194...).
+        # - RUSTSEC-2023-0071: rsa (Marvin Attack, usado por el driver MySQL).
+        # Revisarlas en cada bump de sqlx y quitar las --ignore cuando el
+        # feature "macros" deje de arrastrar los tres drivers.
+        run: cargo audit --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2023-0071
