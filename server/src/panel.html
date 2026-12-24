@@ -541,8 +541,8 @@ async function loadReports() {
               (r.target_type === "post"
                 ? '<button class="mini danger" onclick="delContent(\'' + r.target_type + "', '" + r.target_id + '\')">borrar</button>'
                 : '<button class="mini danger" onclick="delContent(\'' + r.target_type + "', '" + r.target_id + '\')">borrar</button>') +
-              '<button class="mini ghost" onclick="setReport(\'' + r.id + "', 'reviewed\')">revisado</button>" +
-              '<button class="mini ghost" onclick="setReport(\'' + r.id + "', 'dismissed\')">descartar</button>" +
+              '<button class="mini ghost" onclick="setReport(\'' + r.id + '\', \'reviewed\')">revisado</button>' +
+              '<button class="mini ghost" onclick="setReport(\'' + r.id + '\', \'dismissed\')">descartar</button>' +
             "</div></td></tr>";
         }).join("")
       : '<tr><td colspan="4" class="dim">sin reportes</td></tr>';
@@ -662,7 +662,7 @@ async function loadAnns() {
     const d = await api("announcements");
     const list = d.announcements || [];
     $("anns").innerHTML = list.length
-      ? list.map((a) => "<tr><td style='max-width:340px'>" + esc(a.text) + "</td><td>" + when(a.created_unix) + "</td><td>" + (a.expires_unix ? when(a.expires_unix) : "—") + '</td><td><span class="tag ' + (a.active ? "on" : "off") + '">' + (a.active ? "activo" : "off") + "</span></td><td><div class='mini-btns'><button class='mini ghost' onclick=\"toggleAnn('" + a.id + "', " + (!a.active) + ')\">' + (a.active ? "desactivar" : "activar") + "</button><button class='mini danger' onclick=\"delAnn('" + a.id + '\')">borrar</button></div></td></tr>').join("")
+      ? list.map((a) => "<tr><td style='max-width:340px'>" + esc(a.text) + "</td><td>" + when(a.created_unix) + "</td><td>" + (a.expires_unix ? when(a.expires_unix) : "—") + '</td><td><span class="tag ' + (a.active ? "on" : "off") + '">' + (a.active ? "activo" : "off") + "</span></td><td><div class='mini-btns'><button class='mini ghost' onclick=\"toggleAnn('" + a.id + "', " + (!a.active) + ')">' + (a.active ? "desactivar" : "activar") + "</button><button class='mini danger' onclick=\"delAnn('" + a.id + '\')">borrar</button></div></td></tr>').join("")
       : '<tr><td colspan="5" class="dim">sin anuncios</td></tr>';
   } catch (err) { toast(err.message, true); }
 }
