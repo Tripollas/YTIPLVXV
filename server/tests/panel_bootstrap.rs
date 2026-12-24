@@ -128,7 +128,10 @@ async fn panel_bootstrap_alcanzable_sin_sesion() {
         body.contains("¿Primera vez? Crear administrador raíz"),
         "el arranque del raíz se ofrece en el login, sin sesión"
     );
-    assert!(body.contains("bootToken"), "el formulario pide el ADMIN_TOKEN del servidor");
+    assert!(
+        body.contains("bootToken"),
+        "el formulario pide el ADMIN_TOKEN del servidor"
+    );
     assert!(
         body.contains("Clave de recuperación de tu identidad"),
         "el login pide la clave de recuperación, nunca el ADMIN_TOKEN"
