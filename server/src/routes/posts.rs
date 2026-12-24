@@ -163,7 +163,11 @@ pub async fn create(
 
     // Capa 3 — velocidad sostenida (publicaciones por minuto): alimenta la
     // escalera aunque la ráfaga esté desactivada por configuración.
-    if state.0.velocity.over(user.id, state.0.cfg.velocity_posts_per_minute, 60) {
+    if state
+        .0
+        .velocity
+        .over(user.id, state.0.cfg.velocity_posts_per_minute, 60)
+    {
         return Err(crate::abuse::penalize(&state, user.id, "publicar").await);
     }
 
@@ -181,8 +185,7 @@ pub async fn create(
         .seen(user.id, &content, state.0.cfg.duplicate_window_seconds)
     {
         return Err(FunError::Conflict(
-            "ya publicaste exactamente ese contenido hace muy poco; cambia el texto"
-                .to_string(),
+            "ya publicaste exactamente ese contenido hace muy poco; cambia el texto".to_string(),
         ));
     }
 

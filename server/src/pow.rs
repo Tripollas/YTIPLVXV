@@ -119,10 +119,7 @@ pub fn solve_nonce(salt: &[u8], challenge_id: &str, bits: u32) -> u64 {
 
 /// GET /v1/pow/challenge — emite un desafío (requiere sesión válida: evita
 /// que se almacenen desafíos sin identidad detrás).
-pub async fn challenge(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> FunResult<Response> {
+pub async fn challenge(State(state): State<AppState>, headers: HeaderMap) -> FunResult<Response> {
     crate::auth::authenticate(&state, &headers).await?;
     let ttl = state.0.cfg.pow_challenge_ttl_seconds;
     let (id, salt) = state.0.pow.challenge(ttl);

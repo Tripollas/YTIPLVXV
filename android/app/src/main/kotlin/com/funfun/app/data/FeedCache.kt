@@ -62,7 +62,8 @@ class FeedCache(context: Context, passphrase: ByteArray) {
     // FUN SECURE R2 — SQLCipher: la caché local queda cifrada en disco
     // (AES-256); la frase de paso vive en EncryptedSharedPreferences.
     init {
-        net.zetetic.database.sqlcipher.SQLiteDatabase.loadLibs(context)
+        // sqlcipher-android se inicializa cargando la librería nativa.
+        System.loadLibrary("sqlcipher")
     }
 
     private val db: FunDatabase = Room.databaseBuilder(

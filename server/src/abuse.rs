@@ -83,7 +83,9 @@ impl Punisher {
         if map.len() > 16_384 {
             map.retain(|_, st| {
                 st.blocked_until.is_some_and(|t| t > now)
-                    || st.last_offense.is_some_and(|t| now - t < Duration::from_secs(3_600))
+                    || st
+                        .last_offense
+                        .is_some_and(|t| now - t < Duration::from_secs(3_600))
             });
         }
         ladder
@@ -139,8 +141,7 @@ pub async fn apply_ban(
     reason: &str,
     until_secs: Option<i64>,
 ) -> FunResult<()> {
-    let until =
-        until_secs.map(|s| time::OffsetDateTime::now_utc() + time::Duration::seconds(s));
+    let until = until_secs.map(|s| time::OffsetDateTime::now_utc() + time::Duration::seconds(s));
 
     let mut tx = state.0.pool.begin().await?;
     sqlx::query("INSERT INTO bans (user_id, reason, banned_until) VALUES ($1, $2, $3)")
@@ -157,12 +158,11 @@ pub async fn apply_ban(
     tx.commit().await?;
 
     // Cascada: último dispositivo e IP conocidos (migración 0004).
-    let last: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT last_device_hash, last_ip FROM users WHERE id = $1",
-    )
-    .bind(user)
-    .fetch_optional(&state.0.pool)
-    .await?;
+    let last: Option<(Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT last_device_hash, last_ip FROM users WHERE id = $1")
+            .bind(user)
+            .fetch_optional(&state.0.pool)
+            .await?;
     if let Some((device, ip)) = last {
         if let Some(d) = device {
             let _ = sqlx::query(

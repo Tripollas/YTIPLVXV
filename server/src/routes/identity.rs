@@ -83,19 +83,20 @@ pub async fn create(
     // Vinculación a dispositivo (FUN SECURE R2): el hash del id se guarda en
     // el usuario y su sesión; la última IP queda como valor conocido para el
     // ban en cascada (nunca se registra en logs ni en la auditoría).
-    let device_hash = auth::device_id_from(&headers)
-        .map(|d| auth::hash_device(&state.0.cfg.secret_pepper, &d));
+    let device_hash =
+        auth::device_id_from(&headers).map(|d| auth::hash_device(&state.0.cfg.secret_pepper, &d));
     if let Some(h) = &device_hash {
-        sqlx::query("UPDATE users SET device_hash = $1, last_device_hash = $1, last_ip = $2 WHERE id = $3")
-            .bind(h)
-            .bind(ip.to_string())
-            .bind(user.0)
-            .execute(&state.0.pool)
-            .await?;
+        sqlx::query(
+            "UPDATE users SET device_hash = $1, last_device_hash = $1, last_ip = $2 WHERE id = $3",
+        )
+        .bind(h)
+        .bind(ip.to_string())
+        .bind(user.0)
+        .execute(&state.0.pool)
+        .await?;
     }
 
-    let (token, expires) =
-        auth::create_session(&state, user.0, device_hash.as_deref()).await?;
+    let (token, expires) = auth::create_session(&state, user.0, device_hash.as_deref()).await?;
 
     Ok(encode(&IdentityResponse {
         user: Some(row_to_user(user)),
@@ -151,19 +152,20 @@ pub async fn restore(
 
     // Restaurar RE-VINCULA el dispositivo: si el teléfono cambió o el token
     // fue robado, la clave de recuperación manda.
-    let device_hash = auth::device_id_from(&headers)
-        .map(|d| auth::hash_device(&state.0.cfg.secret_pepper, &d));
+    let device_hash =
+        auth::device_id_from(&headers).map(|d| auth::hash_device(&state.0.cfg.secret_pepper, &d));
     if let Some(h) = &device_hash {
-        sqlx::query("UPDATE users SET device_hash = $1, last_device_hash = $1, last_ip = $2 WHERE id = $3")
-            .bind(h)
-            .bind(ip.to_string())
-            .bind(user.0)
-            .execute(&state.0.pool)
-            .await?;
+        sqlx::query(
+            "UPDATE users SET device_hash = $1, last_device_hash = $1, last_ip = $2 WHERE id = $3",
+        )
+        .bind(h)
+        .bind(ip.to_string())
+        .bind(user.0)
+        .execute(&state.0.pool)
+        .await?;
     }
 
-    let (token, expires) =
-        auth::create_session(&state, user.0, device_hash.as_deref()).await?;
+    let (token, expires) = auth::create_session(&state, user.0, device_hash.as_deref()).await?;
     Ok(encode(&IdentityResponse {
         user: Some(row_to_user(user)),
         session_token: token,

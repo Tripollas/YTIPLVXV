@@ -251,12 +251,11 @@ pub async fn ban(
     // Ban en cascada (FUN SECURE R2): el último dispositivo y la última IP
     // conocidos del suspendido quedan también bloqueados. Solo aplica si el
     // usuario llegó a vincularlos (cabecera X-Fun-Device).
-    let last: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT last_device_hash, last_ip FROM users WHERE id = $1",
-    )
-    .bind(user_id)
-    .fetch_optional(&state.0.pool)
-    .await?;
+    let last: Option<(Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT last_device_hash, last_ip FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(&state.0.pool)
+            .await?;
     if let Some((device, ip)) = last {
         if let Some(d) = device {
             sqlx::query(
@@ -274,10 +273,8 @@ pub async fn ban(
             if let Ok(addr) = ip.parse::<std::net::IpAddr>() {
                 let prefix = if addr.is_ipv4() { 32 } else { 128 };
                 let cidr = format!("{ip}/{prefix}");
-                sqlx::query(
-                    "INSERT INTO ip_bans (cidr, reason, expires_at) VALUES ($1, $2, $3)",
-                )
-                .bind(&cidr)
+                sqlx::query("INSERT INTO ip_bans (cidr, reason, expires_at) VALUES ($1, $2, $3)")
+                    .bind(&cidr)
                 .bind(&reason)
                 .bind(until)
                 .execute(&state.0.pool)
@@ -401,7 +398,14 @@ pub async fn add_device_ban(
     .execute(&state.0.pool)
     .await?;
     state.0.blacklist.load(&state.0.pool).await;
-    log_action(&state, "add_device_ban", "device_ban", Uuid::nil(), Some(&hash)).await?;
+    log_action(
+        &state,
+        "add_device_ban",
+        "device_ban",
+        Uuid::nil(),
+        Some(&hash),
+    )
+    .await?;
     Ok(encode(&Empty {}))
 }
 
@@ -421,7 +425,14 @@ pub async fn remove_device_ban(
         return Err(FunError::NotFound);
     }
     state.0.blacklist.load(&state.0.pool).await;
-    log_action(&state, "remove_device_ban", "device_ban", Uuid::nil(), Some(&hash)).await?;
+    log_action(
+        &state,
+        "remove_device_ban",
+        "device_ban",
+        Uuid::nil(),
+        Some(&hash),
+    )
+    .await?;
     Ok(encode(&Empty {}))
 }
 

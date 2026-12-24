@@ -53,7 +53,10 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/admin/ipbans", post(admin::add_ip_ban))
         .route("/v1/admin/ipbans/:id", delete(admin::remove_ip_ban))
         .route("/v1/admin/devicebans", post(admin::add_device_ban))
-        .route("/v1/admin/devicebans/:hash", delete(admin::remove_device_ban))
+        .route(
+            "/v1/admin/devicebans/:hash",
+            delete(admin::remove_device_ban),
+        )
         .route("/v1/admin/killswitch", post(admin::set_kill_switch))
         .layer(middleware::from_fn(check_protocol_version))
         .layer(middleware::from_fn_with_state(

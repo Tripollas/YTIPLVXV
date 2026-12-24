@@ -1402,15 +1402,13 @@ async fn publicacion_exige_prueba_de_trabajo() {
     expect_error(resp, 400, "pow_required").await;
 
     // Pide el desafío, lo resuelve y publica.
-    let ch: PowChallengeResponse = pb(
-        client()
-            .get(format!("{base}/v1/pow/challenge"))
-            .header("X-Fun-Protocol", "1")
-            .header("Authorization", format!("Bearer {}", id.session_token))
-            .send()
-            .await
-            .unwrap(),
-    )
+    let ch: PowChallengeResponse = pb(client()
+        .get(format!("{base}/v1/pow/challenge"))
+        .header("X-Fun-Protocol", "1")
+        .header("Authorization", format!("Bearer {}", id.session_token))
+        .send()
+        .await
+        .unwrap())
     .await;
     assert_eq!(ch.difficulty_bits, 8);
     let salt = funfun_server::hex::decode(&ch.salt).unwrap();
@@ -1629,7 +1627,7 @@ async fn ban_de_red_bloquea_todas_las_peticiones() {
             AdminIpBanRequest {
                 cidr: "127.0.0.0/8".into(),
                 reason: "horda de spam".into(),
-                until_unix: 0
+                until_unix: 0,
             }
             .encode_to_vec(),
         )
@@ -1699,7 +1697,7 @@ async fn sesion_vinculada_a_dispositivo() {
         .header("X-Fun-Device", "dispositivo-nuevo-789")
         .body(
             RestoreIdentityRequest {
-                recovery_key: id.recovery_key.clone()
+                recovery_key: id.recovery_key.clone(),
             }
             .encode_to_vec(),
         )

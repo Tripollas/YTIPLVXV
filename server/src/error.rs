@@ -106,8 +106,7 @@ impl IntoResponse for FunError {
             FunError::Maintenance => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "maintenance",
-                "las publicaciones están pausadas temporalmente; inténtalo en un rato"
-                    .to_string(),
+                "las publicaciones están pausadas temporalmente; inténtalo en un rato".to_string(),
             ),
             FunError::Banned { reason, until } => (
                 StatusCode::FORBIDDEN,
