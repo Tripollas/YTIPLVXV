@@ -275,10 +275,10 @@ pub async fn ban(
                 let cidr = format!("{ip}/{prefix}");
                 sqlx::query("INSERT INTO ip_bans (cidr, reason, expires_at) VALUES ($1, $2, $3)")
                     .bind(&cidr)
-                .bind(&reason)
-                .bind(until)
-                .execute(&state.0.pool)
-                .await?;
+                    .bind(&reason)
+                    .bind(until)
+                    .execute(&state.0.pool)
+                    .await?;
             }
         }
         state.0.blacklist.load(&state.0.pool).await;

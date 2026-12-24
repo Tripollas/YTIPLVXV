@@ -1529,7 +1529,7 @@ async fn interruptor_de_emergencia_pausa_publicaciones() {
 
     let resp = admin(AdminKillSwitchRequest {
         enabled: true,
-        reason: "ataque de spam".into()
+        reason: "ataque de spam".into(),
     })
     .send()
     .await
@@ -1566,7 +1566,7 @@ async fn interruptor_de_emergencia_pausa_publicaciones() {
     // Se apaga el interruptor y se puede publicar de nuevo.
     let resp = admin(AdminKillSwitchRequest {
         enabled: false,
-        reason: String::new()
+        reason: String::new(),
     })
     .send()
     .await

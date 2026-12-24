@@ -42,7 +42,7 @@ object PowSolver {
             if (b.toInt() == 0) {
                 bits += 8
             } else {
-                bits += Integer.numberOfLeadingZeros(b.toInt()) - 24
+                bits += Integer.numberOfLeadingZeros(b.toInt() and 0xFF) - 24
                 break
             }
         }
