@@ -34,9 +34,7 @@ struct Inner {
 /// Convierte la expiración de la BD (OffsetDateTime) en Instant de memoria.
 /// `None` = permanente.
 fn expiry_instant(expires_at: Option<OffsetDateTime>) -> Option<Instant> {
-    let Some(e) = expires_at else {
-        return None;
-    };
+    let e = expires_at?;
     let secs = e.unix_timestamp() - OffsetDateTime::now_utc().unix_timestamp();
     if secs <= 0 {
         return Some(Instant::now()); // ya venció
