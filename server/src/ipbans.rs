@@ -51,12 +51,11 @@ fn not_expired(t: Option<Instant>) -> bool {
 
 impl Blacklist {
     /// Carga (o recarga) las listas activas desde la base de datos.
+    ///
+    /// Importante para axum: las consultas a la BD se hacen ANTES de tomar el
+    /// candado (MutexGuard no es Send; sostenerlo a través de un `await`
+    /// rompería el trait Handler de todo handler que llame aquí).
     pub async fn load(&self, pool: &PgPool) {
-        let mut inner = self.0.lock().unwrap();
-        inner.v4.clear();
-        inner.v6.clear();
-        inner.devices.clear();
-
         let ip_rows: Vec<(String, Option<OffsetDateTime>)> = sqlx::query_as(
             "SELECT cidr, expires_at FROM ip_bans \
              WHERE active AND (expires_at IS NULL OR expires_at > now())",
@@ -64,14 +63,6 @@ impl Blacklist {
         .fetch_all(pool)
         .await
         .unwrap_or_default();
-        for (cidr, exp) in ip_rows {
-            let until = expiry_instant(exp);
-            if let Some((net, mask)) = parse_cidr_v4(&cidr) {
-                inner.v4.push((net, mask, until));
-            } else if let Some(addr) = parse_v6_exact(&cidr) {
-                inner.v6.insert(addr, until);
-            }
-        }
 
         let device_rows: Vec<(String, Option<OffsetDateTime>)> = sqlx::query_as(
             "SELECT device_hash, expires_at FROM device_bans \
@@ -80,6 +71,19 @@ impl Blacklist {
         .fetch_all(pool)
         .await
         .unwrap_or_default();
+
+        let mut inner = self.0.lock().unwrap();
+        inner.v4.clear();
+        inner.v6.clear();
+        inner.devices.clear();
+        for (cidr, exp) in ip_rows {
+            let until = expiry_instant(exp);
+            if let Some((net, mask)) = parse_cidr_v4(&cidr) {
+                inner.v4.push((net, mask, until));
+            } else if let Some(addr) = parse_v6_exact(&cidr) {
+                inner.v6.insert(addr, until);
+            }
+        }
         for (hash, exp) in device_rows {
             inner.devices.insert(hash, expiry_instant(exp));
         }
