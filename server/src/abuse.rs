@@ -178,16 +178,23 @@ pub async fn apply_ban(
         }
         if let Some(ip) = ip {
             if let Ok(addr) = ip.parse::<std::net::IpAddr>() {
-                let prefix = if addr.is_ipv4() { 32 } else { 128 };
-                let cidr = format!("{ip}/{prefix}");
-                let _ = sqlx::query(
-                    "INSERT INTO ip_bans (cidr, reason, expires_at) VALUES ($1, $2, $3)",
-                )
-                .bind(&cidr)
-                .bind(reason)
-                .bind(until)
-                .execute(&state.0.pool)
-                .await;
+                // La cascada NUNCA bloquea loopback: si el proxy no manda
+                // X-Forwarded-For todos los clientes comparten 127.0.0.1 y un
+                // solo ban dejaría la plataforma entera fuera (y al propio
+                // operador local). Un ban explícito por CIDR desde el panel
+                // no tiene esta restricción.
+                if !addr.is_loopback() {
+                    let prefix = if addr.is_ipv4() { 32 } else { 128 };
+                    let cidr = format!("{ip}/{prefix}");
+                    let _ = sqlx::query(
+                        "INSERT INTO ip_bans (cidr, reason, expires_at) VALUES ($1, $2, $3)",
+                    )
+                    .bind(&cidr)
+                    .bind(reason)
+                    .bind(until)
+                    .execute(&state.0.pool)
+                    .await;
+                }
             }
         }
     }

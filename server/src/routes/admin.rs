@@ -271,14 +271,21 @@ pub async fn ban(
         }
         if let Some(ip) = ip {
             if let Ok(addr) = ip.parse::<std::net::IpAddr>() {
-                let prefix = if addr.is_ipv4() { 32 } else { 128 };
-                let cidr = format!("{ip}/{prefix}");
-                sqlx::query("INSERT INTO ip_bans (cidr, reason, expires_at) VALUES ($1, $2, $3)")
+                // La cascada NUNCA bloquea loopback (misma regla que
+                // abuse::apply_ban): evita dejar fuera a toda la plataforma
+                // cuando el proxy no manda X-Forwarded-For.
+                if !addr.is_loopback() {
+                    let prefix = if addr.is_ipv4() { 32 } else { 128 };
+                    let cidr = format!("{ip}/{prefix}");
+                    sqlx::query(
+                        "INSERT INTO ip_bans (cidr, reason, expires_at) VALUES ($1, $2, $3)",
+                    )
                     .bind(&cidr)
                     .bind(&reason)
                     .bind(until)
                     .execute(&state.0.pool)
                     .await?;
+                }
             }
         }
         state.0.blacklist.load(&state.0.pool).await;

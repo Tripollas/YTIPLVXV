@@ -8,10 +8,11 @@ use crate::routes::{decode, encode, query_param};
 use crate::state::AppState;
 use crate::validation::{clean_text, make_cursor, parse_cursor, parse_uuid};
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -132,6 +133,7 @@ pub async fn list(
 /// POST /v1/posts/:id/comments — crea un comentario o una respuesta.
 pub async fn create(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Path(post_id): Path<String>,
     body: Bytes,
@@ -143,6 +145,15 @@ pub async fn create(
     let user: AuthUser = auth::authenticate(&state, &headers).await?;
     // ¿Está cumpliendo un enfriamiento por abuso previo?
     crate::abuse::gate(&state, user.id)?;
+
+    // Última IP conocida del autor: se actualiza en CADA intento de
+    // comentario (igual que al publicar), para el ban en cascada y el panel.
+    let ip = crate::ipguard::client_ip(&headers, peer);
+    sqlx::query("UPDATE users SET last_ip = $1 WHERE id = $2")
+        .bind(ip.to_string())
+        .bind(user.id)
+        .execute(&state.0.pool)
+        .await?;
 
     // Ráfaga: un comentario cada N segundos por identidad.
     let burst = state.0.cfg.comment_burst_seconds;
@@ -246,7 +257,7 @@ pub async fn create(
     }
 
     // Anti-duplicado: el mismo texto pegado muchas veces se rechaza. Va
-    // DESPUÉS de la idempotencia: un reintento de red no es spam.
+    // DESPUÉS de la idempotencia: un reintento de red (misma clave) no es spam.
     if state
         .0
         .dupes
