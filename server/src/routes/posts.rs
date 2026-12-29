@@ -8,10 +8,11 @@ use crate::routes::{decode, encode, query_param};
 use crate::state::AppState;
 use crate::validation::{clean_text, make_cursor, parse_cursor, parse_uuid};
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -151,6 +152,7 @@ pub async fn list(
 /// POST /v1/posts — crea una publicación (idempotente con Idempotency-Key).
 pub async fn create(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     body: Bytes,
 ) -> FunResult<Response> {
@@ -161,6 +163,18 @@ pub async fn create(
     let user = auth::authenticate(&state, &headers).await?;
     // ¿Está cumpliendo un enfriamiento por abuso previo?
     crate::abuse::gate(&state, user.id)?;
+
+    // Última IP conocida del autor: se actualiza en CADA intento de
+    // publicación (no solo al crear la identidad) para que el ban en cascada
+    // y el panel de moderación vean siempre la red desde la que se escribe
+    // ahora. Fuera de la transacción: se registra aunque el post termine
+    // rechazado por duplicado o idempotencia.
+    let ip = crate::ipguard::client_ip(&headers, peer);
+    sqlx::query("UPDATE users SET last_ip = $1 WHERE id = $2")
+        .bind(ip.to_string())
+        .bind(user.id)
+        .execute(&state.0.pool)
+        .await?;
 
     // Capa 1 — ráfaga: una publicación cada N segundos por identidad. Sin esto
     // un atacante con cupo disponible puede publicar "cada segundo".
