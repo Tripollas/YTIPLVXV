@@ -2,9 +2,10 @@
 //!
 //! Vive en una URL SECRETA y larga (ADMIN_PANEL_PATH, por defecto 64
 //! caracteres aleatorios) para no ser descubrible por sondeo. La seguridad
-//! REAL no es el secreto sino el login: solo entra una identidad con rol
-//! admin/root autenticada con su clave de recuperación, y recibe una sesión
-//! corta (1-8 h) separada de las sesiones de la app y revocable.
+//! REAL no es el secreto sino el login: solo se entra con el ADMIN_TOKEN del
+//! entorno (única credencial del panel; las claves de recuperación de la app
+//! ya no sirven aquí), y se recibe una sesión corta (1-8 h) separada de las
+//! sesiones de la app y revocable.
 //!
 //! Todo endpoint audita en `moderation_actions` con el autor (`actor_id`).
 //! El HTML se sirve embebido (`panel.html`): sin CDN ni dependencias externas.
@@ -33,7 +34,6 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(index))
-        .route("/api/bootstrap", post(bootstrap))
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
@@ -137,56 +137,17 @@ pub(crate) async fn index() -> Html<&'static str> {
     Html(include_str!("panel.html"))
 }
 
-#[derive(Deserialize)]
-struct RecoveryBody {
-    recovery_key: String,
-}
-
-/// POST /api/bootstrap — crea el PRIMER administrador raíz. Doble verificación:
-/// exige el ADMIN_TOKEN del entorno y solo funciona mientras no exista raíz.
-async fn bootstrap(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(body): Json<RecoveryBody>,
-) -> FunResult<Json<Value>> {
-    auth::require_admin(&state, &headers).await?;
-    let root: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE role = 'root' LIMIT 1")
-        .fetch_optional(&state.0.pool)
-        .await?;
-    if root.is_some() {
-        return Err(FunError::Forbidden(
-            "ya existe un administrador raíz: gestiona los administradores desde el panel"
-                .to_string(),
-        ));
-    }
-    let key = body.recovery_key.trim().to_lowercase().replace(' ', "");
-    if key.len() != 19 {
-        return Err(FunError::BadRequest(
-            "clave de recuperación no válida".to_string(),
-        ));
-    }
-    let hash = auth::hash_secret(&state.0.cfg.secret_pepper, &key);
-    let promoted: Option<Uuid> = sqlx::query_scalar(
-        "UPDATE users SET role = 'root' \
-         WHERE recovery_key_hash = $1 AND status = 'active' RETURNING id",
-    )
-    .bind(&hash)
-    .fetch_optional(&state.0.pool)
-    .await?;
-    let Some(user_id) = promoted else {
-        return Err(FunError::NotFound);
-    };
-    log_action(&state, user_id, "bootstrap_root", "admin", user_id, None).await?;
-    Ok(Json(json!({"ok": true})))
-}
-
-/// POST /api/login — abre sesión de panel con la clave de recuperación de una
-/// identidad con rol admin/root. Límite estricto por IP: 5 intentos por minuto.
+/// POST /api/login — abre sesión de panel con el ADMIN_TOKEN del entorno.
+///
+/// El ÚNICO credential del panel es el ADMIN_TOKEN (cabecera
+/// `Authorization: Bearer …`): las claves de recuperación de la app ya no
+/// sirven para entrar al panel y no existe el bootstrap del raíz. Si es la
+/// primera vez, la identidad raíz de servicio se crea sola. Límite estricto
+/// por IP: 5 intentos por minuto.
 async fn login(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    Json(body): Json<RecoveryBody>,
 ) -> FunResult<Json<Value>> {
     let ip = client_ip(&headers, peer);
     if !state
@@ -200,26 +161,46 @@ async fn login(
         ));
     }
 
-    let key = body.recovery_key.trim().to_lowercase().replace(' ', "");
-    if key.len() != 19 {
-        return Err(FunError::Unauthorized(
-            "credenciales no válidas".to_string(),
-        ));
-    }
-    let hash = auth::hash_secret(&state.0.cfg.secret_pepper, &key);
-    let admin: Option<(Uuid, String, String)> = sqlx::query_as(
+    // Único requisito: el ADMIN_TOKEN del entorno del servidor.
+    auth::require_admin(&state, &headers).await?;
+
+    // Identidad raíz: se reutiliza la existente (por si quedó un raíz de la
+    // época del bootstrap) y, si no hay ninguna, se crea la de servicio
+    // "FUNFUN Sistema". Su clave de recuperación es aleatoria y se pierde:
+    // nunca hace falta, el panel solo entra con el ADMIN_TOKEN.
+    let existing_root: Option<(Uuid, String, String)> = sqlx::query_as(
         "SELECT id, display_name, role FROM users \
-         WHERE recovery_key_hash = $1 AND status = 'active' AND role IN ('admin', 'root') \
-           AND NOT EXISTS (SELECT 1 FROM bans b WHERE b.user_id = users.id \
-                           AND b.active AND (b.banned_until IS NULL OR b.banned_until > now()))",
+         WHERE role = 'root' AND status = 'active' ORDER BY created_at LIMIT 1",
     )
-    .bind(&hash)
     .fetch_optional(&state.0.pool)
     .await?;
-    let Some((user_id, display_name, role)) = admin else {
-        return Err(FunError::Unauthorized(
-            "credenciales no válidas".to_string(),
-        ));
+    let (user_id, display_name, role) = match existing_root {
+        Some(row) => row,
+        None => {
+            let recovery_hash =
+                auth::hash_secret(&state.0.cfg.secret_pepper, &auth::new_recovery_key());
+            let inserted: Option<(Uuid, String)> = sqlx::query_as(
+                "INSERT INTO users (display_name, is_custom_name, recovery_key_hash, role) \
+                 VALUES ('FUNFUN Sistema', TRUE, $1, 'root') \
+                 ON CONFLICT (LOWER(display_name)) DO NOTHING RETURNING id, display_name",
+            )
+            .bind(&recovery_hash)
+            .fetch_optional(&state.0.pool)
+            .await?;
+            match inserted {
+                Some((id, name)) => (id, name, "root".to_string()),
+                // La insertó a la vez otro login simultáneo: se toma la suya.
+                None => {
+                    sqlx::query_as(
+                        "SELECT id, display_name, role FROM users \
+                     WHERE role = 'root' AND status = 'active' \
+                     ORDER BY created_at LIMIT 1",
+                    )
+                    .fetch_one(&state.0.pool)
+                    .await?
+                }
+            }
+        }
     };
 
     // Token opaco de 256 bits; en BD solo su hash. Expiración corta.

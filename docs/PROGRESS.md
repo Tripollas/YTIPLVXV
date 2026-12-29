@@ -134,3 +134,26 @@ Implementado el sistema de administración completo (fases 1-3 del plan):
   fallo real, sin revelar la causa (anti-tanteo). Cache en memoria.
 - Todo lo del panel audita con actor (`actor_id`).
 - Ramas: solo `main` (no existen más ramas).
+
+## FUN GUARD R3 — login del panel solo con ADMIN_TOKEN (2026-12-30)
+
+Decisión del propietario: fuera la clave de recuperación como credential
+del panel. Un solo campo, un solo secreto.
+
+- **`POST /api/login`** ahora exige la cabecera `Authorization: Bearer
+  <ADMIN_TOKEN>`; las claves de recuperación de la app dejan de servir para
+  el panel. Sin cuerpo, sin bootstrap.
+- **Eliminado `POST /api/bootstrap`** (creación del raíz con ADMIN_TOKEN +
+  clave): la identidad raíz de servicio ("FUNFUN Sistema", rol `root`) se
+  crea automáticamente en el primer login correcto. Si ya existía un raíz de
+  la época del bootstrap, se reutiliza.
+- **panel.html**: un único campo ADMIN_TOKEN (type password), sin bloque
+  de "primera vez" ni JS de bootstrap. Los 401 del login muestran el
+  motivo real del servidor (antes todo era "sesión expirada").
+- **Tests**: `tests/panel_bootstrap.rs` retirado (ya no aplica) y creado
+  `tests/panel_login.rs` (la página pide el ADMIN_TOKEN y no contiene
+  clave de recuperación/bootstrap; login correcto + `/api/me` como root).
+  `panel_flujo_completo_de_administracion` actualizado al nuevo flujo.
+- Motivación real: el flujo anterior exigía una identidad de app promovida
+  por bootstrap antes de poder iniciar sesión; sin ella, entrar al panel era
+  imposible (el propietario no llegó a completarlo nunca).

@@ -90,19 +90,20 @@ larga y aleatoria, pero como este repositorio es público, fija una PROPIA en
 Render (Environment → `ADMIN_PANEL_PATH`, mínimo 16 caracteres
 alfanuméricos y guiones). Con eso el link deja de ser conocible.
 
-### Primer arranque (una sola vez)
+### Cómo entrar (única credencial: el ADMIN_TOKEN)
 
-1. Crea tu identidad en la app y guarda la clave de recuperación.
-2. Abre el panel y despliega **¿Primera vez? Crear administrador raíz**
-   (debajo del login): pega tu clave de recuperación y el `ADMIN_TOKEN`
-   del servidor → crea el raíz. (O por curl:)
+1. Abre el panel: `https://ytiplvxv.onrender.com/<ADMIN_PANEL_PATH>/`.
+2. Pega el `ADMIN_TOKEN` de Render (Environment) en el único campo y
+   pulsa **Entrar**. No hay clave de recuperación ni bootstrap: el token
+   ES el login. (Equivalente por curl:)
    ```bash
-   curl -X POST https://ytiplvxv.onrender.com/<RUTA>/api/bootstrap \
+   curl -X POST https://ytiplvxv.onrender.com/<RUTA>/api/login \
      -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-     -d '{"recovery_key": "xxxx-xxxx-xxxx-xxxx"}'
+     -d '{}'
    ```
-3. Entra al login con la clave de recuperación. El ADMIN_TOKEN NO sirve
-   para iniciar sesión: solo para ese arranque único. Sesión de 4 h.
+3. La sesión del panel dura 4 h (`ADMIN_SESSION_HOURS`). La identidad raíz
+   de servicio ("FUNFUN Sistema") se crea sola la primera vez que entras;
+   si nunca la cambias, todo sigue funcionando igual.
 
 ### Qué puedes hacer
 

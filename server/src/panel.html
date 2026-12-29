@@ -37,16 +37,6 @@
     width: min(420px, 100%); background: var(--card); border: 3px solid var(--yellow);
     padding: clamp(20px, 5vw, 36px); box-shadow: 8px 8px 0 #000;
   }
-  details.first-run {
-    width: min(420px, 100%); background: var(--card); border: 2px dashed var(--line);
-    padding: 16px clamp(20px, 5vw, 30px);
-  }
-  details.first-run summary {
-    cursor: pointer; color: var(--dim); font-weight: 700; font-size: .78rem;
-    text-transform: uppercase; letter-spacing: .08em;
-  }
-  details.first-run[open] summary { color: var(--yellow); margin-bottom: 10px; }
-  details.first-run p { color: var(--dim); font-size: .82rem; line-height: 1.5; margin-bottom: 10px; }
   .login-box h1 { color: var(--yellow); font-size: clamp(1.4rem, 6vw, 2rem); margin-bottom: 4px; }
   .login-box p { color: var(--dim); margin-bottom: 20px; font-size: .9rem; }
 
@@ -133,28 +123,13 @@
   <form class="login-box" id="loginForm">
     <h1>FUN GUARD</h1>
     <p>Panel de administración — acceso restringido</p>
-    <label for="rk">Clave de recuperación de tu identidad</label>
-    <input id="rk" name="rk" autocomplete="off" spellcheck="false"
-           placeholder="xxxx-xxxx-xxxx-xxxx" required>
+    <label for="tk">ADMIN_TOKEN del servidor</label>
+    <input id="tk" name="tk" type="password" autocomplete="off" spellcheck="false"
+           placeholder="pega aquí tu ADMIN_TOKEN" required>
     <button type="submit" style="width:100%">Entrar</button>
     <div id="msg"></div>
   </form>
 
-  <!-- Primer arranque EN EL LOGIN: sin raíz no existe ningún admin que pueda
-       iniciar sesión, así que el formulario debe ser alcanzable sin sesión
-       (estaba dentro de la app → nadie podía crear el primer raíz). -->
-  <details class="first-run">
-    <summary>¿Primera vez? Crear administrador raíz</summary>
-    <p>El ADMIN_TOKEN del servidor se usa SOLO aquí y SOLO una vez, mientras
-       no exista raíz. El login de arriba va SIEMPRE con la clave de
-       recuperación de tu identidad (xxxx-xxxx-xxxx-xxxx).</p>
-    <label for="bootKey">Clave de recuperación de tu identidad</label>
-    <input id="bootKey" autocomplete="off" spellcheck="false"
-           placeholder="xxxx-xxxx-xxxx-xxxx">
-    <label for="bootToken">ADMIN_TOKEN del servidor</label>
-    <input id="bootToken" type="password" autocomplete="off" placeholder="token">
-    <button id="bootBtn" class="ghost" type="button" style="width:100%">Crear raíz</button>
-  </details>
 </div>
 
 <!-- ===== APP ===== -->
@@ -372,7 +347,7 @@ const API_BASE = location.pathname.replace(/\/+$/, "") + "/api/";
 
 async function api(path, opts = {}) {
   const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
-  // Credencial propia de la llamada (el ADMIN_TOKEN del bootstrap): nunca se
+  // Credencial propia de la llamada (el ADMIN_TOKEN del login): nunca se
   // sobrescribe con el token de sesión — antes se pisaba y el ADMIN_TOKEN
   // jamás llegaba al servidor.
   const ownAuth = Boolean(headers["Authorization"]);
@@ -448,35 +423,23 @@ $("logoutBtn").addEventListener("click", async () => {
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("msg").textContent = "";
-  const rk = $("rk").value.trim();
-  if (!rk) return;
+  const tk = $("tk").value.trim();
+  if (!tk) return;
   try {
+    // Único credential del panel: el ADMIN_TOKEN viaja como Bearer; la
+    // respuesta trae el token de sesión del panel.
     const data = await api("login", {
       method: "POST",
-      body: JSON.stringify({ recovery_key: rk }),
-      headers: {}, // sin Authorization
+      body: JSON.stringify({}),
+      headers: { Authorization: "Bearer " + tk },
     });
     TOKEN = data.token;
     sessionStorage.setItem("fun_guard_token", TOKEN);
-    $("rk").value = "";
+    $("tk").value = "";
     enterApp();
   } catch (err) {
     $("msg").textContent = err.message;
   }
-});
-
-// bootstrap: crear el raíz desde el login la primera vez (sin sesión previa)
-$("bootBtn").addEventListener("click", async () => {
-  try {
-    await api("bootstrap", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + ($("bootToken").value || " ") },
-      body: JSON.stringify({ recovery_key: $("bootKey").value.trim() }),
-    });
-    toast("Raíz creada: ahora inicia sesión con esa clave");
-    $("bootKey").value = ""; $("bootToken").value = "";
-    $("rk").focus();
-  } catch (err) { toast(err.message, true); }
 });
 
 async function enterApp() {

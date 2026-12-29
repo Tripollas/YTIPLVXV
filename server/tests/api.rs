@@ -1829,8 +1829,8 @@ async fn panel_pagina_con_y_sin_slash_final() {
     }
 }
 
-/// El flujo completo del panel: bootstrap del raíz (doble verificación),
-/// login con clave de recuperación, anuncios visibles en el feed, filtro de
+/// El flujo completo del panel: login SOLO con el ADMIN_TOKEN (la clave de
+/// recuperación ya no sirve), anuncios visibles en el feed, filtro de
 /// palabras con error genérico, métricas y revocación de sesión al cerrar.
 #[tokio::test]
 async fn panel_flujo_completo_de_administracion() {
@@ -1839,7 +1839,7 @@ async fn panel_flujo_completo_de_administracion() {
     let admin = create_identity(&base).await;
     let otro = create_identity(&base).await;
 
-    // 1. Sin rol, el login rechaza la clave de recuperación.
+    // 1. Las claves de recuperación YA NO sirven para entrar al panel.
     let resp = panel_post(
         &base,
         "login",
@@ -1849,37 +1849,28 @@ async fn panel_flujo_completo_de_administracion() {
     .await;
     expect_error(resp, 401, "unauthorized").await;
 
-    // 2. Bootstrap del raíz: exige el ADMIN_TOKEN y solo funciona una vez.
+    // 2. Un ADMIN_TOKEN equivocado tampoco.
     let resp = client()
-        .post(format!("{}/api/bootstrap", panel(&base)))
+        .post(format!("{}/api/login", panel(&base)))
         .header("Content-Type", "application/json")
-        .header("Authorization", "Bearer test-admin-token")
-        .json(&serde_json::json!({"recovery_key": admin.recovery_key}))
+        .header("Authorization", "Bearer token-equivocado")
+        .json(&serde_json::json!({}))
         .send()
         .await
         .unwrap();
-    assert_eq!(resp.status().as_u16(), 200, "bootstrap crea el raíz");
+    expect_error(resp, 401, "unauthorized").await;
 
-    // Repetirlo ya no funciona: existe raíz.
+    // 3. Login correcto: SOLO el ADMIN_TOKEN del servidor; el raíz de
+    //    servicio se crea solo la primera vez.
     let resp = client()
-        .post(format!("{}/api/bootstrap", panel(&base)))
+        .post(format!("{}/api/login", panel(&base)))
         .header("Content-Type", "application/json")
         .header("Authorization", "Bearer test-admin-token")
-        .json(&serde_json::json!({"recovery_key": otro.recovery_key}))
+        .json(&serde_json::json!({}))
         .send()
         .await
         .unwrap();
-    expect_error(resp, 403, "forbidden").await;
-
-    // 3. Login correcto: token de panel + rol raíz.
-    let resp = panel_post(
-        &base,
-        "login",
-        serde_json::json!({"recovery_key": admin.recovery_key}),
-        None,
-    )
-    .await;
-    assert_eq!(resp.status().as_u16(), 200, "el raíz puede abrir sesión");
+    assert_eq!(resp.status().as_u16(), 200, "el ADMIN_TOKEN abre sesión");
     let login: serde_json::Value = resp.json().await.unwrap();
     let token = login["token"].as_str().unwrap().to_string();
     assert_eq!(login["role"], "root");

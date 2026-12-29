@@ -1,7 +1,6 @@
-//! Prueba de integración del panel (FUN GUARD R2): la página del panel debe
-//! ofrecer el arranque del raíz SIN sesión previa. Sin raíz no existe ningún
-//! admin que pueda iniciar sesión, así que el formulario vive en el login y
-//! no dentro de la app (regresión del huevo de gallina).
+//! Prueba de integración del login del panel (FUN GUARD R3): el ÚNICO
+//! credential del panel es el ADMIN_TOKEN del entorno. La clave de
+//! recuperación fue retirada del login (un solo campo, sin bootstrap).
 //!
 //! Archivo separado de api.rs: este binario de pruebas trae solo los
 //! helpers mínimos que usa su test (los mismos de api.rs, sin cambios).
@@ -113,27 +112,68 @@ fn panel(base: &str) -> String {
 
 // ---------- prueba ----------
 
-/// El formulario de arranque del raíz debe estar en la PANTALLA DE LOGIN:
-/// sin raíz no existe ningún admin que pueda iniciar sesión, así que el
-/// bootstrap tiene que ser alcanzable sin sesión previa (regresión del
-/// huevo de gallina: antes vivía dentro de la app, invisible la primera vez).
+/// El panel pide SOLO el ADMIN_TOKEN (ni clave de recuperación ni
+/// bootstrap), el ADMIN_TOKEN correcto abre sesión con rol raíz (creando
+/// sola la identidad de servicio la primera vez) y la sesión sirve en
+/// /api/me.
 #[tokio::test]
-async fn panel_bootstrap_alcanzable_sin_sesion() {
+async fn panel_login_solo_con_admin_token() {
     let _g = TEST_LOCK.lock().await;
     let (base, _pool) = spawn_app().await;
+
+    // 1. La página pide el ADMIN_TOKEN y ya no contiene el flujo retirado.
     let resp = client().get(panel(&base)).send().await.unwrap();
     assert_eq!(resp.status().as_u16(), 200);
     let body = resp.text().await.unwrap();
     assert!(
-        body.contains("¿Primera vez? Crear administrador raíz"),
-        "el arranque del raíz se ofrece en el login, sin sesión"
+        body.contains("ADMIN_TOKEN"),
+        "el login pide el ADMIN_TOKEN del servidor"
     );
     assert!(
-        body.contains("bootToken"),
-        "el formulario pide el ADMIN_TOKEN del servidor"
+        !body.contains("Clave de recuperación"),
+        "la clave de recuperación desapareció del login"
     );
     assert!(
-        body.contains("Clave de recuperación de tu identidad"),
-        "el login pide la clave de recuperación, nunca el ADMIN_TOKEN"
+        !body.contains("bootToken"),
+        "el formulario de primer arranque desapareció"
     );
+
+    // 2. Una clave de recuperación (antes el credential) ya no abre el panel.
+    let resp = client()
+        .post(format!("{}/api/login", panel(&base)))
+        .header("Content-Type", "application/json")
+        .json(&serde_json::json!({"recovery_key": "aaaa-bbbb-cccc-dddd"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status().as_u16(),
+        401,
+        "una recovery key ya no sirve como credential"
+    );
+
+    // 3. El ADMIN_TOKEN correcto abre sesión y crea el raíz de servicio.
+    let resp = client()
+        .post(format!("{}/api/login", panel(&base)))
+        .header("Content-Type", "application/json")
+        .header("Authorization", "Bearer test-admin-token")
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200, "el ADMIN_TOKEN abre sesión");
+    let login: serde_json::Value = resp.json().await.unwrap();
+    let token = login["token"].as_str().unwrap().to_string();
+    assert_eq!(login["role"], "root");
+
+    // 4. La sesión funciona contra /api/me.
+    let resp = client()
+        .get(format!("{}/api/me", panel(&base)))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 200);
+    let me: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(me["role"], "root");
 }
