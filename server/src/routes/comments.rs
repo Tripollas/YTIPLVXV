@@ -86,10 +86,8 @@ pub async fn list(
         None => None,
     };
 
-    let rows: Vec<CommentRow> = match cursor {
-        Some((micro, id)) => {
-            let ts = time::OffsetDateTime::from_unix_timestamp_nanos((micro * 1000) as i128)
-                .map_err(|_| FunError::BadRequest("cursor no válido".to_string()))?;
+    let mut rows: Vec<CommentRow> = match cursor {
+        Some((ts, id)) => {
             sqlx::query_as::<_, CommentRow>(&format!(
                 "SELECT {COMMENT_COLUMNS} {COMMENT_FROM} \
                  WHERE c.post_id = $1 {BLOCK_FILTER} AND (c.created_at, c.id) > ($3, $4) \
@@ -99,7 +97,7 @@ pub async fn list(
             .bind(user.id)
             .bind(ts)
             .bind(id)
-            .bind(limit)
+            .bind(limit + 1)
             .fetch_all(&state.0.pool)
             .await?
         }
@@ -111,13 +109,15 @@ pub async fn list(
             ))
             .bind(pid)
             .bind(user.id)
-            .bind(limit)
+            .bind(limit + 1)
             .fetch_all(&state.0.pool)
             .await?
         }
     };
 
-    let has_more = rows.len() as i64 == limit;
+    // La fila adicional confirma que existe otra página sin adelantar el cursor.
+    let has_more = rows.len() > limit as usize;
+    rows.truncate(limit as usize);
     let next_cursor = rows
         .last()
         .map(|r| make_cursor(r.created_micro, r.id))
@@ -346,7 +346,7 @@ pub async fn delete(
         let alive: Option<Uuid> =
             sqlx::query_scalar("SELECT id FROM comments WHERE id = $1 AND deleted_at IS NULL")
                 .bind(cid)
-                .fetch_optional(&state.0.pool)
+                .fetch_optional(&mut *tx)
                 .await?;
         return Err(if alive.is_some() {
             FunError::Forbidden("solo el autor puede eliminar su comentario".to_string())

@@ -71,8 +71,10 @@ const TABLES: &[&str] = &[
 async fn spawn_app_with(clean: bool, tweak: impl FnOnce(&mut Config)) -> (String, sqlx::PgPool) {
     let db = std::env::var("DATABASE_URL")
         .expect("DATABASE_URL es requerida para las pruebas de integración");
+    let mut cfg = test_config(&db);
+    tweak(&mut cfg);
     let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(5)
+        .max_connections(cfg.max_db_connections)
         .connect(&db)
         .await
         .expect("conectar a PostgreSQL");
@@ -90,8 +92,6 @@ async fn spawn_app_with(clean: bool, tweak: impl FnOnce(&mut Config)) -> (String
         }
     }
 
-    let mut cfg = test_config(&db);
-    tweak(&mut cfg);
     let state = AppState::new(pool.clone(), cfg);
     let app = routes::router(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -449,7 +449,8 @@ async fn votos_concurrentes_de_usuarios_distintos_suman() {
 #[tokio::test]
 async fn comentarios_respuestas_y_permisos() {
     let _g = TEST_LOCK.lock().await;
-    let (base, _pool) = spawn_app(true).await;
+    // El borrado fallido debe distinguir 403 de 404 sin pedir otra conexión.
+    let (base, _pool) = spawn_app_with(true, |cfg| cfg.max_db_connections = 1).await;
     let a = create_identity(&base).await;
     let b = create_identity(&base).await;
 
@@ -513,35 +514,37 @@ async fn comentarios_respuestas_y_permisos() {
         .unwrap();
     expect_error(resp, 400, "bad_request").await;
 
-    // Listado con 2 comentarios.
-    let resp = get_resp(
-        &base,
-        &format!("/v1/posts/{}/comments", post.id),
-        Some(&a.session_token),
-    )
-    .await;
-    let list: ListCommentsResponse = pb(resp).await;
-    assert_eq!(list.comments.len(), 2);
+    // Cada página contiene un comentario, incluida la última.
+    let path = format!("/v1/posts/{}/comments?limit=1", post.id);
+    let first: ListCommentsResponse =
+        pb(get_resp(&base, &path, Some(&a.session_token)).await).await;
+    assert_eq!(first.comments.len(), 1);
+    assert_eq!(first.comments[0].id, root.id);
+    assert!(first.has_more);
 
-    // B intenta eliminar el comentario de A → 403.
-    let resp = client()
-        .delete(format!("{base}/v1/comments/{}", reply.id))
-        .header("X-Fun-Protocol", "1")
-        .header("Authorization", format!("Bearer {}", b.session_token))
-        .send()
-        .await
-        .unwrap();
+    let next = format!("{path}&cursor={}", first.next_cursor);
+    let last: ListCommentsResponse = pb(get_resp(&base, &next, Some(&a.session_token)).await).await;
+    assert_eq!(last.comments.len(), 1);
+    assert_eq!(last.comments[0].id, reply.id);
+    assert!(!last.has_more);
+
+    let delete_reply = |token: &str| {
+        client()
+            .delete(format!("{base}/v1/comments/{}", reply.id))
+            .header("X-Fun-Protocol", "1")
+            .header("Authorization", format!("Bearer {token}"))
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+    };
+
+    let resp = delete_reply(&b.session_token).await.unwrap();
     expect_error(resp, 403, "forbidden").await;
 
-    // A elimina su propio comentario → 200 y contador baja.
-    let resp = client()
-        .delete(format!("{base}/v1/comments/{}", reply.id))
-        .header("X-Fun-Protocol", "1")
-        .header("Authorization", format!("Bearer {}", a.session_token))
-        .send()
-        .await
-        .unwrap();
+    // Solo el primer borrado del autor debe reducir el contador.
+    let resp = delete_reply(&a.session_token).await.unwrap();
     assert_eq!(resp.status().as_u16(), 200);
+    let resp = delete_reply(&a.session_token).await.unwrap();
+    expect_error(resp, 404, "not_found").await;
 
     let resp = get_resp(&base, "/v1/posts?limit=5", Some(&a.session_token)).await;
     let feed: ListPostsResponse = pb(resp).await;
@@ -1014,6 +1017,12 @@ async fn paginacion_por_cursor() {
     let (base, _pool) = spawn_app(true).await;
     let a = create_identity(&base).await;
 
+    for micro in [i64::MIN, i64::MAX] {
+        let path = format!("/v1/posts?cursor={micro}:{}", uuid::Uuid::nil());
+        let resp = get_resp(&base, &path, Some(&a.session_token)).await;
+        expect_error(resp, 400, "bad_request").await;
+    }
+
     // Nota: 3 publicaciones exactas, el límite anti-spam del config de prueba
     // es 3/hora; se pagina con limit=1 para recorrerlas por cursor.
     for i in 0..3 {
@@ -1038,7 +1047,7 @@ async fn paginacion_por_cursor() {
     let cursor = page1.next_cursor.clone();
     let resp = get_resp(
         &base,
-        &format!("/v1/posts?limit=10&cursor={cursor}"),
+        &format!("/v1/posts?limit=2&cursor={cursor}"),
         Some(&a.session_token),
     )
     .await;

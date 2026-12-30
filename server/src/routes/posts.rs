@@ -84,10 +84,8 @@ pub async fn list(
     // Los anuncios oficiales solo viajan en la primera página.
     let first_page = cursor.is_none();
 
-    let rows: Vec<PostRow> = match cursor {
-        Some((micro, id)) => {
-            let ts = time::OffsetDateTime::from_unix_timestamp_nanos((micro * 1000) as i128)
-                .map_err(|_| FunError::BadRequest("cursor no válido".to_string()))?;
+    let mut rows: Vec<PostRow> = match cursor {
+        Some((ts, id)) => {
             sqlx::query_as::<_, PostRow>(&format!(
                 "SELECT {POST_COLUMNS} {POST_FROM}$1 {FEED_FILTER} \
                  AND (p.created_at, p.id) < ($2, $3) \
@@ -96,7 +94,7 @@ pub async fn list(
             .bind(user.id)
             .bind(ts)
             .bind(id)
-            .bind(limit)
+            .bind(limit + 1)
             .fetch_all(&state.0.pool)
             .await?
         }
@@ -106,13 +104,15 @@ pub async fn list(
                  ORDER BY p.created_at DESC, p.id DESC LIMIT $2"
             ))
             .bind(user.id)
-            .bind(limit)
+            .bind(limit + 1)
             .fetch_all(&state.0.pool)
             .await?
         }
     };
 
-    let has_more = rows.len() as i64 == limit;
+    // La fila adicional confirma que existe otra página sin adelantar el cursor.
+    let has_more = rows.len() > limit as usize;
+    rows.truncate(limit as usize);
     let next_cursor = rows
         .last()
         .map(|r| make_cursor(r.created_micro, r.id))

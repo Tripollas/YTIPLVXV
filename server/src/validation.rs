@@ -79,7 +79,7 @@ pub fn make_cursor(created_micro: i64, id: Uuid) -> String {
     format!("{created_micro}:{}", id.as_simple())
 }
 
-pub fn parse_cursor(raw: &str) -> FunResult<(i64, Uuid)> {
+pub fn parse_cursor(raw: &str) -> FunResult<(time::OffsetDateTime, Uuid)> {
     let (ts, id) = raw
         .trim()
         .split_once(':')
@@ -88,5 +88,7 @@ pub fn parse_cursor(raw: &str) -> FunResult<(i64, Uuid)> {
         .parse()
         .map_err(|_| FunError::BadRequest("cursor no válido".to_string()))?;
     let id = parse_uuid(id)?;
-    Ok((micro, id))
+    let timestamp = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(micro) * 1000)
+        .map_err(|_| FunError::BadRequest("cursor no válido".to_string()))?;
+    Ok((timestamp, id))
 }
